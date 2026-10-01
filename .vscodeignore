@@ -1,0 +1,9 @@
+src/**
+.vscode/**
+esbuild.mjs
+tsconfig.json
+**/*.map
+node_modules/**
+package-lock.json
+sample.xq
+test/**
