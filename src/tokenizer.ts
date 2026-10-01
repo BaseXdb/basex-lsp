@@ -1,5 +1,5 @@
 import { XQuery } from './parser/XQuery.ts';
-import { Classifier, type Declaration, type Raw, type TokenType } from './classify.ts';
+import { Classifier, type Declaration, type Fold, type Raw, type TokenType } from './classify.ts';
 
 export { tokenTypes, type Declaration, type TokenType } from './classify.ts';
 
@@ -8,7 +8,10 @@ export interface Token { line: number; start: number; length: number; type: Toke
 /** A syntax error, as offsets into the text. */
 export interface ParseError { begin: number; end: number; message: string }
 
-export interface Analysis { tokens: Token[]; errors: ParseError[]; declarations: Declaration[] }
+/** Lines `startLine..endLine` can be folded; the first line stays visible. */
+export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }
+
+export interface Analysis { tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[] }
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
 const RESYNC_LINES = 2;
@@ -53,7 +56,7 @@ function lines(text: string, from: number, to: number): number {
  * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
  * Only the first error, and errors after enough successfully parsed lines, are reported.
  */
-function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarations: Declaration[] } {
+function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarations: Declaration[]; folds: Fold[] } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
   const errors: ParseError[] = [];
@@ -75,12 +78,38 @@ function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarat
       parser.reset(0, from, from);
     }
   }
-  return { terminals: classifier.tokens, errors, declarations: classifier.declarations };
+  return { terminals: classifier.tokens, errors, declarations: classifier.declarations, folds: classifier.folds };
+}
+
+const CLOSERS = ['}', ')', ']', '</', '-->', ']]>'];
+
+/** Folding ranges for the extents; a closing delimiter on a line of its own stays visible, and one range per start line. */
+function foldingRanges(text: string, nodes: Fold[]): FoldingRange[] {
+  const lineStarts = [0];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10)) lineStarts.push(i + 1);
+  }
+  const lineOf = (offset: number) => {
+    let lo = 0, hi = lineStarts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= offset) lo = mid; else hi = mid - 1; }
+    return lo;
+  };
+  const ranges = new Map<number, FoldingRange>();
+  for (const { begin, end, kind } of nodes) {
+    const startLine = lineOf(begin);
+    let endLine = lineOf(Math.max(end - 1, begin));
+    if (kind !== 'comment' && CLOSERS.some(c => text.slice(lineStarts[endLine], end).trimStart().startsWith(c))) endLine--;
+    if (endLine <= startLine) continue;
+    const known = ranges.get(startLine);
+    if (!known || endLine < known.endLine) ranges.set(startLine, kind === 'comment' ? { startLine, endLine, kind } : { startLine, endLine });
+  }
+  return [...ranges.values()].sort((a, b) => a.startLine - b.startLine);
 }
 
 /** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
 export function analyze(text: string): Analysis {
-  const { terminals, errors, declarations } = parse(text);
+  const { terminals, errors, declarations, folds: nodes } = parse(text);
   const out: Token[] = [];
   let line = 0, lineStart = 0, pos = 0;
 
@@ -116,6 +145,7 @@ export function analyze(text: string): Analysis {
         else j++;
       } while (depth > 0 && j < to);
       add(i, Math.min(j, to), 'comment');
+      nodes.push({ begin: i, end: Math.min(j, to), kind: 'comment' });
       i = j;
     }
   };
@@ -133,7 +163,7 @@ export function analyze(text: string): Analysis {
   }
   comments(prev, text.length);
   flush();
-  return { tokens: out, errors, declarations };
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, nodes) };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

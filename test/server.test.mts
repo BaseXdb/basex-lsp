@@ -106,3 +106,17 @@ test('document symbols list the declarations', async () => {
     s.stop();
   }
 });
+
+test('folding ranges are served', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///d.xq';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: '(: a\n b :)\nlet $x := (\n  1\n)\nreturn $x' } } });
+    const ranges = await s.request('textDocument/foldingRange', { textDocument: { uri } });
+    assert.deepEqual(ranges, [{ startLine: 0, endLine: 1, kind: 'comment' }, { startLine: 2, endLine: 3 }]);
+  } finally {
+    s.stop();
+  }
+});

@@ -93,3 +93,26 @@ test('URIQualifiedName function names are declared and coloured', () => {
   assert.deepEqual(result.declarations.map(d => [d.kind, d.name]), [['function', 'Q{}map']]);
   assert.deepEqual(show(text).filter(t => t.startsWith('function:')), ['function:map', 'function:f']);
 });
+
+test('folding ranges: closing delimiters stay visible, comments fold inclusively, one range per start line', () => {
+  const text = [
+    'declare function local:f($a) {',   // 0
+    '  let $m := map {',                // 1
+    '    "a": 1',                       // 2
+    '  }',                              // 3
+    '  return (: multi',                // 4
+    '     line :) foo(function() {',    // 5
+    '      $a',                         // 6
+    '    }, <a>',                       // 7
+    '      <b/>',                       // 8
+    '    </a>)',                        // 9
+    '};',                               // 10
+  ].join('\n');
+  assert.deepEqual(analyze(text).folds, [
+    { startLine: 0, endLine: 9 },
+    { startLine: 1, endLine: 2 },
+    { startLine: 4, endLine: 5, kind: 'comment' },
+    { startLine: 5, endLine: 6 },   // the function body wins over the enclosing argument list
+    { startLine: 7, endLine: 8 },
+  ]);
+});

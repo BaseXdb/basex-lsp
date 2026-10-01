@@ -56,6 +56,17 @@ const ROLES: Record<string, TokenType> = {
   KeywordArgument: 'parameter', Annotation: 'decorator', Pragma: 'decorator', QNameLiteral: 'enumMember',
 };
 
+/** Nonterminals whose multi-line extent can be folded, with the kind of fold. */
+const FOLDS: Record<string, 'region' | 'comment'> = {
+  EnclosedExpr: 'region', ParenthesizedExpr: 'region', ArgumentList: 'region', PositionalArgumentList: 'region',
+  MapConstructor: 'region', SquareArrayConstructor: 'region', Predicate: 'region',
+  BracedSwitchCases: 'region', BracedTypeswitchCases: 'region', DirElemConstructor: 'region',
+  CDataSection: 'region', StringConstructor: 'region', StringTemplate: 'region', DirCommentConstructor: 'comment',
+};
+
+/** The extent of something foldable, as offsets. */
+export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
+
 export type DeclarationKind = 'function' | 'variable' | 'namespace' | 'module' | 'option' | 'type';
 
 /** A declaration of the prolog, for the outline: the whole declaration, and the name within it. */
@@ -83,6 +94,7 @@ interface Entry { first: number; last: number; name: boolean }
 export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
   readonly declarations: Declaration[] = [];
+  readonly folds: Fold[] = [];
   private input = '';
   private stack: Entry[] = [];
   private dollar = false;
@@ -104,6 +116,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   nonterminal(name: string, begin: number, end: number, count: number): void {
     const stack = this.stack, base = stack.length - count;
     const role = ROLES[name], isName = NAMES.has(name), declaration = DECLARATIONS[name];
+    const fold = FOLDS[name];
+    if (fold) this.folds.push({ begin, end, kind: fold });
     if (count === 1 && !role && !isName && !declaration) return;   // chain rule: the child stands for the parent
     if (count === 0) { stack.push({ first: this.tokens.length, last: this.tokens.length - 1, name: false }); return; }
     const entry: Entry = { first: stack[base].first, last: stack[stack.length - 1].last, name: isName };

@@ -1,5 +1,5 @@
 import {
-  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind,
+  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind, FoldingRangeKind,
   SemanticTokensBuilder, type DocumentSymbol, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -15,6 +15,7 @@ connection.onInitialize(() => ({
     textDocumentSync: TextDocumentSyncKind.Full,
     semanticTokensProvider: { legend, full: true },
     documentSymbolProvider: true,
+    foldingRangeProvider: true,
   },
 }));
 
@@ -53,6 +54,11 @@ connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
     range: { start: doc.positionAt(d.begin), end: doc.positionAt(d.end) },
     selectionRange: { start: doc.positionAt(d.nameBegin), end: doc.positionAt(d.nameEnd) },
   }));
+});
+
+connection.onFoldingRanges(({ textDocument }) => {
+  const doc = documents.get(textDocument.uri);
+  return doc ? analysisOf(doc).folds.map(f => ({ ...f, kind: f.kind === 'comment' ? FoldingRangeKind.Comment : undefined })) : [];
 });
 
 documents.onDidChangeContent(({ document }) => {   // also fires when a document is opened
