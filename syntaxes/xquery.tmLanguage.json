@@ -1,0 +1,90 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "XQuery",
+  "scopeName": "source.xquery",
+  "comment": "Colours come from the language server (semantic tokens). This grammar only tells VS Code where strings and comments are, for bracket matching and auto-closing. Its scopes are 'meta.*' so that themes do not colour them.",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string-constructor" },
+        { "include": "#uri" },
+        { "include": "#double-quoted" },
+        { "include": "#single-quoted" },
+        { "include": "#template" },
+        { "include": "#xml-comment" },
+        { "include": "#cdata" },
+        { "include": "#pragma" },
+        { "include": "#braces" }
+      ]
+    },
+    "comment": {
+      "name": "meta.comment.xquery",
+      "begin": "\\(:",
+      "end": ":\\)",
+      "patterns": [{ "include": "#comment" }]
+    },
+    "string-constructor": {
+      "name": "meta.string.xquery",
+      "begin": "``\\[",
+      "end": "\\]``",
+      "patterns": [{ "include": "#constructor-interpolation" }]
+    },
+    "constructor-interpolation": {
+      "name": "meta.embedded.interpolation.xquery",
+      "begin": "`\\{",
+      "end": "\\}`",
+      "patterns": [{ "include": "#code" }]
+    },
+    "template": {
+      "name": "meta.string.xquery",
+      "begin": "`",
+      "end": "`",
+      "patterns": [
+        { "match": "\\{\\{|\\}\\}" },
+        { "include": "#template-interpolation" }
+      ]
+    },
+    "template-interpolation": {
+      "name": "meta.embedded.interpolation.xquery",
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#code" }]
+    },
+    "uri": {
+      "name": "meta.string.xquery",
+      "match": "Q\\{[^{}]*\\}"
+    },
+    "double-quoted": {
+      "name": "meta.string.xquery",
+      "begin": "\"",
+      "end": "\""
+    },
+    "single-quoted": {
+      "name": "meta.string.xquery",
+      "begin": "'",
+      "end": "'"
+    },
+    "xml-comment": {
+      "name": "meta.comment.xquery",
+      "begin": "<!--",
+      "end": "-->"
+    },
+    "cdata": {
+      "name": "meta.string.xquery",
+      "begin": "<!\\[CDATA\\[",
+      "end": "\\]\\]>"
+    },
+    "pragma": {
+      "name": "meta.comment.xquery",
+      "begin": "\\(#",
+      "end": "#\\)"
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#code" }]
+    }
+  }
+}

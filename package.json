@@ -45,7 +45,14 @@
         "editor.semanticHighlighting.enabled": true,
         "editor.links": false
       }
-    }
+    },
+    "grammars": [
+      {
+        "language": "xquery",
+        "scopeName": "source.xquery",
+        "path": "./syntaxes/xquery.tmLanguage.json"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",
@@ -62,7 +69,9 @@
     "@types/vscode": "1.91.0",
     "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
   },
   "dependencies": {
     "vscode-languageclient": "^10.1.2",

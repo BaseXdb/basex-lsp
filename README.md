@@ -2,9 +2,14 @@
 
 An XQuery language server (TypeScript, LSP) plus a thin VS Code extension around it.
 
-**Highlighting is server-driven only.** There is deliberately no TextMate grammar: all colouring
-comes from LSP semantic tokens (`textDocument/semanticTokens/full`), using standard token types
+**Colouring is server-driven only.** All colouring comes from LSP semantic tokens (`textDocument/semanticTokens/full`), using standard token types
 only, so any LSP client can use the server.
+
+`syntaxes/xquery.tmLanguage.json` is a deliberately tiny TextMate grammar for VS Code that colours nothing: it only marks
+strings, comments and `Q{...}` literals, through `meta.*` scopes that themes ignore, so that bracket matching and
+auto-closing skip them. Without it, VS Code counts brackets inside strings and comments. Its known weak spot is XML
+content: an apostrophe in element text (`<p>it's</p>`) starts a "string" up to the next apostrophe, which affects
+only bracket matching, not colours.
 
 The tokens come from a REx-generated GLALR parser for the BaseX XQuery 4.0 grammar. `src/classify.ts` turns its
 bottom-up events into token types: terminals give keywords, operators, literals; the completion of nonterminals such
@@ -21,6 +26,7 @@ parser is restarted at the error position (or behind the offending token), so th
 | `grammar/` | the EBNF grammar, copied from the REx repository |
 | `src/client.ts` | VS Code client, launches the server |
 | `language-configuration.json` | comments, brackets, auto-closing (VS Code) |
+| `syntaxes/` | the tiny string/comment grammar described above |
 
 ## Commands
 
