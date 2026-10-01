@@ -46,7 +46,9 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
     "package": "npm run typecheck && npm run build && vsce package",
-    "test": "node esbuild.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.mts"
+    "test": "node esbuild.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test test/*.test.mts",
+    "grammar:update": "node scripts/grammar.mjs update",
+    "grammar:generate": "node scripts/grammar.mjs generate"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",

@@ -7,3 +7,6 @@ node_modules/**
 package-lock.json
 sample.xq
 test/**
+grammar/**
+scripts/**
+src/**

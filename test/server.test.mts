@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { tokenTypes } from '../src/tokenizer.ts';
 
 /** Minimal JSON-RPC client over stdio, talking to the bundled server (run `npm run build` first). */
 function start() {
@@ -37,14 +38,15 @@ test('initialize advertises semantic tokens; full request returns tokens', async
   const s = start();
   try {
     const init = await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
-    assert.deepEqual(init.capabilities.semanticTokensProvider.legend.tokenTypes, ['keyword', 'string']);
+    assert.deepEqual(init.capabilities.semanticTokensProvider.legend.tokenTypes, tokenTypes);
 
     s.send({ method: 'initialized', params: {} });
     const uri = 'file:///a.xq';
-    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'let $x\nab' } } });
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'let $x := 1 return $x' } } });
     const tokens = await s.request('textDocument/semanticTokens/full', { textDocument: { uri } });
-    // delta-encoded [line, start, length, type, modifiers]: "let", " $", "x", then "ab" on line 1
-    assert.deepEqual(tokens.data, [0, 0, 3, 0, 0, 0, 3, 2, 1, 0, 0, 2, 1, 0, 0, 1, 0, 2, 0, 0]);
+    // delta-encoded [line, start, length, type, modifiers]: `let`, `$x`, `:=`, `1`, `return`, `$x`
+    const [k, v, o, n] = ['keyword', 'variable', 'operator', 'number'].map(t => tokenTypes.indexOf(t as never));
+    assert.deepEqual(tokens.data, [0, 0, 3, k, 0, 0, 4, 2, v, 0, 0, 3, 2, o, 0, 0, 3, 1, n, 0, 0, 2, 6, k, 0, 0, 7, 2, v, 0]);
   } finally {
     s.stop();
   }
