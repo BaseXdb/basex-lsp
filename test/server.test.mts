@@ -7,6 +7,8 @@ import { tokenTypes } from '../src/tokenizer.ts';
 function start() {
   const p = spawn(process.execPath, ['out/server.js', '--stdio']);
   const pending = new Map<number, (result: any) => void>();
+  const notifications: { method: string; params: any }[] = [];
+  const waiting: (() => void)[] = [];
   let buf = Buffer.alloc(0);
   p.stdout.on('data', d => {
     buf = Buffer.concat([buf, d]);
@@ -18,6 +20,7 @@ function start() {
       const msg = JSON.parse(buf.subarray(sep + 4, sep + 4 + len).toString());
       buf = buf.subarray(sep + 4 + len);
       if (msg.id !== undefined) pending.get(msg.id)?.(msg.result);
+      else { notifications.push(msg); waiting.splice(0).forEach(w => w()); }
     }
   });
   const send = (m: object) => {
@@ -31,7 +34,19 @@ function start() {
       pending.set(++id, r => { clearTimeout(timer); resolve(r); });
       send({ id, method, params });
     });
-  return { send, request, stop: () => p.kill() };
+  /** The next not yet consumed notification of the given method. */
+  const notification = (method: string) => new Promise<any>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no ${method}`)), 5000);
+    const check = () => {
+      const i = notifications.findIndex(n => n.method === method);
+      if (i < 0) return false;
+      clearTimeout(timer);
+      resolve(notifications.splice(i, 1)[0].params);
+      return true;
+    };
+    if (!check()) waiting.push(function retry() { if (!check()) waiting.push(retry); });
+  });
+  return { send, request, notification, stop: () => p.kill() };
 }
 
 test('initialize advertises semantic tokens; full request returns tokens', async () => {
@@ -47,6 +62,31 @@ test('initialize advertises semantic tokens; full request returns tokens', async
     // delta-encoded [line, start, length, type, modifiers]: `let`, `$x`, `:=`, `1`, `return`, `$x`
     const [k, v, o, n] = ['keyword', 'variable', 'operator', 'number'].map(t => tokenTypes.indexOf(t as never));
     assert.deepEqual(tokens.data, [0, 0, 3, k, 0, 0, 4, 2, v, 0, 0, 3, 2, o, 0, 0, 3, 1, n, 0, 0, 2, 6, k, 0, 0, 7, 2, v, 0]);
+  } finally {
+    s.stop();
+  }
+});
+
+test('diagnostics are published on open and change, and cleared on fix and close', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///b.xq', textDocument = { uri, version: 2 };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'let $x :=\n' } } });
+    const opened = await s.notification('textDocument/publishDiagnostics');
+    assert.equal(opened.diagnostics.length, 1);
+    assert.deepEqual(opened.diagnostics[0].range, { start: { line: 0, character: 8 }, end: { line: 0, character: 9 } });
+    assert.equal(opened.diagnostics[0].code, 'XPST0003');
+    assert.equal(opened.diagnostics[0].message, 'Unexpected end of query');
+
+    s.send({ method: 'textDocument/didChange', params: { textDocument, contentChanges: [{ text: 'let $x := 1 return $x' }] } });
+    assert.deepEqual((await s.notification('textDocument/publishDiagnostics')).diagnostics, []);
+
+    s.send({ method: 'textDocument/didChange', params: { textDocument: { uri, version: 3 }, contentChanges: [{ text: '1 2' }] } });
+    assert.equal((await s.notification('textDocument/publishDiagnostics')).diagnostics.length, 1);
+    s.send({ method: 'textDocument/didClose', params: { textDocument: { uri } } });
+    assert.deepEqual((await s.notification('textDocument/publishDiagnostics')).diagnostics, []);
   } finally {
     s.stop();
   }

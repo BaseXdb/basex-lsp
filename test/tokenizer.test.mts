@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tokenize } from '../src/tokenizer.ts';
+import { analyze, tokenize } from '../src/tokenizer.ts';
 
 /** "type:text" for each token, with the text taken from the source. */
 function show(text: string) {
@@ -44,4 +44,28 @@ test('a syntax error restarts at the error, or behind the offending token', () =
 test('splits at line ends (LF, CRLF, CR)', () => {
   for (const eol of ['\n', '\r\n', '\r'])
     assert.deepEqual(tokenize(`(1,${eol}2)`).map(t => [t.line, t.start]), [[0, 1], [1, 0]]);
+});
+
+test('errors: message and range', () => {
+  const errors = (text: string) => analyze(text).errors;
+  assert.deepEqual(errors('for $x in (1,2 return $x'), [{ begin: 15, end: 21, message: "Unexpected 'return'; expected ')'" }]);
+  assert.deepEqual(errors('1 2'), [{ begin: 2, end: 3, message: "Unexpected '2'" }]);
+  assert.deepEqual(errors('(: open'), [{ begin: 0, end: 7, message: 'Unterminated comment' }]);
+  // at the end of the text, the error points at the last character
+  assert.deepEqual(errors('let $x := '), [{ begin: 8, end: 9, message: 'Unexpected end of query' }]);
+});
+
+test('errors: no errors for valid, empty or comment-only text', () => {
+  for (const text of ['1 + 1', '', ' \n ', '(: just a comment :)']) assert.deepEqual(analyze(text).errors, []);
+});
+
+test('errors: follow-on errors are suppressed until some lines were parsed after a restart', () => {
+  assert.equal(analyze('1 2\n3 4\n5 6\n7 8').errors.length, 1);
+  assert.equal(analyze('(1,\n2,\n3,\n4,\n5,\n6 7\n8,\n9,\n10, 11 12').errors.length, 2);
+});
+
+test('errors: characters the parser rejects, and ends after a surrogate pair', () => {
+  assert.deepEqual(analyze(' 1').errors, [{ begin: 0, end: 1, message: "Unexpected 'U+00A0'" }]);
+  assert.deepEqual(analyze('1 + 2').errors[0], { begin: 3, end: 4, message: "Unexpected 'U+00A0'" });
+  assert.deepEqual(analyze('<a>\u{1F600}').errors[0], { begin: 3, end: 5, message: 'Unexpected end of query' });
 });

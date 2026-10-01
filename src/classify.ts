@@ -64,11 +64,14 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
   private stack: Entry[] = [];
   private dollar = false;
+  /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
+  consumed = 0;
 
   reset(): void { this.stack.length = 0; }   // also called when the parser is restarted: keep the tokens
 
   terminal(name: string, begin: number, end: number): void {
     this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: false });
+    this.consumed = end;
     this.add(name, begin, end);
   }
 

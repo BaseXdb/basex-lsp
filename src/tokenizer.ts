@@ -5,10 +5,58 @@ export { tokenTypes, type TokenType } from './classify.ts';
 
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
-/** Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token. */
-function terminals(text: string): Raw[] {
+/** A syntax error, as offsets into the text. */
+export interface ParseError { begin: number; end: number; message: string }
+
+export interface Analysis { tokens: Token[]; errors: ParseError[] }
+
+/** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
+const RESYNC_LINES = 2;
+
+const EXPECTED_NAMES: Record<string, string> = {
+  StringLiteral: 'string', IntegerLiteral: 'number', DecimalLiteral: 'number', DoubleLiteral: 'number',
+  NonKeywordQName: 'name', UnreservedNCName: 'name', URIQualifiedName: 'name', EOF: 'end of query',
+};
+const NOISE = new Set(['S', "'(:'", "':)'", 'CommentContents']);
+
+function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string, consumed: number): ParseError | undefined {
+  const begin = e.getBegin(), end = e.getEnd();
+  if (e.isAmbiguousInput()) return { begin, end, message: 'Ambiguous input' };
+
+  const expected = [...new Set(parser.getExpectedTokenSet(e).filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
+  const hint = expected.length > 0 && expected.length <= 5 ? `; expected ${expected.join(' or ')}` : '';
+  if (parser.getExpectedTokenSet(e).includes("':)'")) {
+    const open = text.lastIndexOf('(:', begin);
+    return { begin: open < 0 ? begin : open, end: text.length, message: 'Unterminated comment' };
+  }
+  const token = parser.getOffendingToken(e);   // null for lexical errors, which only know the position
+  if (token === 'EOF' || begin >= text.length) {   // at the end: point at the last character before it
+    if (consumed === 0) return undefined;   // nothing but whitespace and comments: an empty query is not worth an error
+    let last = text.slice(0, begin).search(/\S\s*$/);
+    if (last > 0 && /[\uDC00-\uDFFF]/.test(text[last]) && /[\uD800-\uDBFF]/.test(text[last - 1])) last--;   // surrogate pair
+    const size = last < 0 ? 0 : String.fromCodePoint(text.codePointAt(last)!).length;
+    return { begin: Math.max(last, 0), end: Math.max(last, 0) + size, message: 'Unexpected end of query' + hint };
+  }
+  let found = token != null ? text.slice(begin, end) : /^\S*/.exec(text.slice(begin, begin + 40))![0];
+  if (found === '') found = String.fromCodePoint(text.codePointAt(begin)!);   // a character the parser rejects, e.g. a no-break space
+  const shown = /^[\s\p{C}]/u.test(found) ? `U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}` : found;
+  return { begin, end: begin + found.length, message: `Unexpected '${shown}'${hint}` };
+}
+
+function lines(text: string, from: number, to: number): number {
+  let n = 0;
+  for (let i = from; i < to; i++) if (text.charCodeAt(i) === 10) n++;
+  return n;
+}
+
+/**
+ * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
+ * Only the first error, and errors after enough successfully parsed lines, are reported.
+ */
+function parse(text: string): { terminals: Raw[]; errors: ParseError[] } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
+  const errors: ParseError[] = [];
   for (let from = 0; ;) {
     try {
       parser.parse_Module();
@@ -16,6 +64,10 @@ function terminals(text: string): Raw[] {
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
       const begin = e.getBegin(), token = parser.getOffendingToken(e);
+      if (errors.length === 0 || lines(text, from, Math.max(classifier.consumed, from)) >= RESYNC_LINES) {
+        const error = describe(parser, e, text, classifier.consumed);
+        if (error) errors.push(error);
+      }
       if (begin > from) from = begin;   // the rest may be a fresh start, e.g. a missing separator
       else if (token == null) from = begin + 1;
       else { classifier.skipped(token, begin, e.getEnd()); from = Math.max(e.getEnd(), begin + 1); }
@@ -23,11 +75,12 @@ function terminals(text: string): Raw[] {
       parser.reset(0, from, from);
     }
   }
-  return classifier.tokens;
+  return { terminals: classifier.tokens, errors };
 }
 
-/** The semantic tokens of an XQuery text: terminals with roles, and comments (which the parser skips). */
-export function tokenize(text: string): Token[] {
+/** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
+export function analyze(text: string): Analysis {
+  const { terminals, errors } = parse(text);
   const out: Token[] = [];
   let line = 0, lineStart = 0, pos = 0;
 
@@ -67,7 +120,7 @@ export function tokenize(text: string): Token[] {
     }
   };
 
-  for (const t of terminals(text)) {
+  for (const t of terminals) {
     if (t.begin < prev) continue;
     comments(prev, t.begin);
     prev = t.end;
@@ -80,5 +133,7 @@ export function tokenize(text: string): Token[] {
   }
   comments(prev, text.length);
   flush();
-  return out;
+  return { tokens: out, errors };
 }
+
+export const tokenize = (text: string) => analyze(text).tokens;
