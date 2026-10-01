@@ -96,6 +96,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly declarations: Declaration[] = [];
   readonly folds: Fold[] = [];
   private input = '';
+  private body: { begin: number; end: number } | undefined;   // the function body completed last
   private stack: Entry[] = [];
   private dollar = false;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
@@ -116,6 +117,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   nonterminal(name: string, begin: number, end: number, count: number): void {
     const stack = this.stack, base = stack.length - count;
     const role = ROLES[name], isName = NAMES.has(name), declaration = DECLARATIONS[name];
+    if (name === 'FunctionBody') this.body = { begin, end };
     const fold = FOLDS[name];
     if (fold) this.folds.push({ begin, end, kind: fold });
     if (count === 1 && !role && !isName && !declaration) return;   // chain rule: the child stands for the parent
@@ -155,10 +157,18 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       name = text.slice(tokens[n].begin, tokens[n].end);
       if (kind === 'variable') name = '$' + name;
       if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = unquote(tokens[uri]);
+      if (kind === 'function') detail = this.signature(tokens[n].end, end, tokens[e.last]);
     } else if (kind === 'module' && (n = find('string')) >= 0) name = unquote(tokens[n]);   // import without prefix
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
     this.declarations.push({ kind, name, detail, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
+  }
+
+  /** The text between the name of a function and its body (or `external`): its parameters and result type. */
+  private signature(from: number, end: number, last: Raw): string {
+    let to = this.body?.end === end ? this.body.begin : end;   // an enclosing function's body is not ours
+    if (to === end && this.input.slice(last.begin, last.end) === 'external') to = last.begin;
+    return this.input.slice(from, to).replace(/\s+/g, ' ').trim();
   }
 
   private give(e: Entry, role: TokenType): void {

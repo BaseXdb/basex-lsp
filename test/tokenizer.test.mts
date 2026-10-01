@@ -76,7 +76,7 @@ test('declarations of the prolog, with the range of their names', () => {
   assert.deepEqual(analyze(text).declarations.map(d => [d.kind, d.name, d.detail, text.slice(d.nameBegin, d.nameEnd)]), [
     ['module', 'p', 'http://p', 'p'],
     ['variable', '$v', undefined, '$v'],
-    ['function', 'local:f', undefined, 'local:f'],
+    ['function', 'local:f', '($a)', 'local:f'],
     ['module', 'http://r', undefined, '"http://r"'],
     ['option', 'db:chop', undefined, 'db:chop'],
   ]);
@@ -114,5 +114,16 @@ test('folding ranges: closing delimiters stay visible, comments fold inclusively
     { startLine: 4, endLine: 5, kind: 'comment' },
     { startLine: 5, endLine: 6 },   // the function body wins over the enclosing argument list
     { startLine: 7, endLine: 8 },
+  ]);
+});
+
+test('function declarations carry their signature as detail', () => {
+  const text = 'declare function local:f($a as xs:integer,\n    $b := fn() { 1 }) as xs:string { let $g := function($x) { $x } return "x" };\n'
+    + 'declare %private function local:g($a := function() { 2 }) as item()* external;\n'
+    + 'declare function local:h() { 1 };';
+  assert.deepEqual(analyze(text).declarations.map(d => [d.name, d.detail]), [
+    ['local:f', '($a as xs:integer, $b := fn() { 1 }) as xs:string'],
+    ['local:g', '($a := function() { 2 }) as item()*'],
+    ['local:h', '()'],
   ]);
 });

@@ -99,7 +99,12 @@ function foldingRanges(text: string, nodes: Fold[]): FoldingRange[] {
   for (const { begin, end, kind } of nodes) {
     const startLine = lineOf(begin);
     let endLine = lineOf(Math.max(end - 1, begin));
-    if (kind !== 'comment' && CLOSERS.some(c => text.slice(lineStarts[endLine], end).trimStart().startsWith(c))) endLine--;
+    if (endLine <= startLine) continue;   // single line: nothing to fold
+    if (kind !== 'comment') {
+      let i = lineStarts[endLine];
+      while (i < end && (text[i] === ' ' || text[i] === '\t')) i++;
+      if (CLOSERS.some(c => text.startsWith(c, i))) endLine--;
+    }
     if (endLine <= startLine) continue;
     const known = ranges.get(startLine);
     if (!known || endLine < known.endLine) ranges.set(startLine, kind === 'comment' ? { startLine, endLine, kind } : { startLine, endLine });
