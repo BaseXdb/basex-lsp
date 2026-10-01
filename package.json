@@ -1,10 +1,15 @@
 {
-  "name": "xquery-lsp",
-  "displayName": "XQuery",
-  "description": "XQuery language support, driven by a language server",
+  "name": "basex-lsp",
+  "displayName": "BaseX",
+  "description": "BaseX XQuery language support",
   "version": "0.0.1",
-  "publisher": "local",
-  "license": "MIT",
+  "publisher": "basex",
+  "icon": "media/basex.png",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GuntherRademacher/basex-lsp"
+  },
   "private": true,
   "engines": {
     "vscode": "^1.91.0"
@@ -37,7 +42,8 @@
     ],
     "configurationDefaults": {
       "[xquery]": {
-        "editor.semanticHighlighting.enabled": true
+        "editor.semanticHighlighting.enabled": true,
+        "editor.links": false
       }
     }
   },
@@ -46,6 +52,7 @@
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
     "package": "npm run typecheck && npm run build && vsce package",
+    "install:code": "npm run package && node scripts/install.mjs",
     "test": "node esbuild.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test test/*.test.mts",
     "grammar:update": "node scripts/grammar.mjs update",
     "grammar:generate": "node scripts/grammar.mjs generate"

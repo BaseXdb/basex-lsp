@@ -91,3 +91,18 @@ test('diagnostics are published on open and change, and cleared on fix and close
     s.stop();
   }
 });
+
+test('document symbols list the declarations', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///c.xq';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'declare variable $v := 1;\ndeclare function local:f() { $v };\nlocal:f()' } } });
+    const symbols = await s.request('textDocument/documentSymbol', { textDocument: { uri } });
+    assert.deepEqual(symbols.map((d: any) => [d.name, d.kind, d.selectionRange.start.line, d.selectionRange.start.character]),
+      [['$v', 13, 0, 17], ['local:f', 12, 1, 17]]);   // SymbolKind.Variable, SymbolKind.Function
+  } finally {
+    s.stop();
+  }
+});

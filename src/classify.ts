@@ -56,33 +56,60 @@ const ROLES: Record<string, TokenType> = {
   KeywordArgument: 'parameter', Annotation: 'decorator', Pragma: 'decorator', QNameLiteral: 'enumMember',
 };
 
+export type DeclarationKind = 'function' | 'variable' | 'namespace' | 'module' | 'option' | 'type';
+
+/** A declaration of the prolog, for the outline: the whole declaration, and the name within it. */
+export interface Declaration {
+  kind: DeclarationKind; name: string; detail?: string;
+  begin: number; end: number; nameBegin: number; nameEnd: number;
+}
+
+/** Declaring nonterminals, and the role of the token that names the declared thing. */
+const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> = {
+  FunctionDecl: { kind: 'function', role: 'function' },
+  VarDecl: { kind: 'variable', role: 'variable' },
+  NamespaceDecl: { kind: 'namespace', role: 'namespace' },
+  ModuleDecl: { kind: 'module', role: 'namespace' },
+  ModuleImport: { kind: 'module', role: 'namespace' },
+  OptionDecl: { kind: 'option', role: 'property' },
+  ItemTypeDecl: { kind: 'type', role: 'type' },
+  NominativeRecordTypeDecl: { kind: 'type', role: 'type' },
+};
+
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
 interface Entry { first: number; last: number; name: boolean }
 
 /** Collects terminals, and uses nonterminal events to turn names into variables, functions, types, ... */
 export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
+  readonly declarations: Declaration[] = [];
+  private input = '';
   private stack: Entry[] = [];
   private dollar = false;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
   consumed = 0;
 
-  reset(): void { this.stack.length = 0; }   // also called when the parser is restarted: keep the tokens
+  reset(input?: string): void {
+    this.stack.length = 0;
+    if (input !== undefined) this.input = input;
+  }   // also called when the parser is restarted: keep the tokens
 
   terminal(name: string, begin: number, end: number): void {
-    this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: false });
+    // a name token may be claimed by its parent directly, e.g. a URIQualifiedName in a function name
+    this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: !this.dollar && terminalType(name) === 'name' });
     this.consumed = end;
     this.add(name, begin, end);
   }
 
-  nonterminal(name: string, _begin: number, _end: number, count: number): void {
+  nonterminal(name: string, begin: number, end: number, count: number): void {
     const stack = this.stack, base = stack.length - count;
-    const role = ROLES[name], isName = NAMES.has(name);
-    if (count === 1 && !role && !isName) return;   // chain rule: the child stands for the parent
+    const role = ROLES[name], isName = NAMES.has(name), declaration = DECLARATIONS[name];
+    if (count === 1 && !role && !isName && !declaration) return;   // chain rule: the child stands for the parent
     if (count === 0) { stack.push({ first: this.tokens.length, last: this.tokens.length - 1, name: false }); return; }
     const entry: Entry = { first: stack[base].first, last: stack[stack.length - 1].last, name: isName };
     if (role) for (let i = base; i < stack.length; i++) if (stack[i].name) this.give(stack[i], role);
     if (isName) for (let i = entry.first; i <= entry.last; i++) if (this.tokens[i].type === 'keyword') this.tokens[i].type = 'name';
+    if (declaration) this.declare(declaration.kind, declaration.role, begin, end, entry);
     stack.length = base;
     stack.push(entry);
   }
@@ -98,6 +125,26 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     if (this.dollar && type) type = 'variable';
     this.dollar = name === "'$'";
     this.tokens.push({ begin, end, type, qualified: name === 'NonKeywordQName' || name === 'URIQualifiedName' || name === 'Wildcard' });
+  }
+
+  private declare(kind: DeclarationKind, role: TokenType, begin: number, end: number, e: Entry): void {
+    const text = this.input, tokens = this.tokens;
+    const isDollar = (t: Raw) => t.end - t.begin === 1 && text[t.begin] === '$';
+    const find = (type: TokenType, from = e.first) => {
+      for (let i = from; i <= e.last; i++) if (tokens[i].type === type && !isDollar(tokens[i])) return i;
+      return -1;
+    };
+    const unquote = (t: Raw) => text.slice(t.begin + 1, t.end - 1);
+    let n = find(role), name: string, detail: string | undefined;
+    if (n >= 0) {
+      const uri = find('string', n + 1);
+      name = text.slice(tokens[n].begin, tokens[n].end);
+      if (kind === 'variable') name = '$' + name;
+      if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = unquote(tokens[uri]);
+    } else if (kind === 'module' && (n = find('string')) >= 0) name = unquote(tokens[n]);   // import without prefix
+    else return;
+    const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
+    this.declarations.push({ kind, name, detail, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
   }
 
   private give(e: Entry, role: TokenType): void {

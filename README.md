@@ -1,4 +1,4 @@
-# xquery-lsp
+# basex-lsp
 
 An XQuery language server (TypeScript, LSP) plus a thin VS Code extension around it.
 
@@ -16,7 +16,7 @@ parser is restarted at the error position (or behind the offending token), so th
 | --- | --- |
 | `src/server.ts` | LSP server (stdio/IPC), full document sync, semantic tokens |
 | `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
-| `src/classify.ts` | parser events → token types |
+| `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
 | `grammar/` | the EBNF grammar, copied from the REx repository |
 | `src/client.ts` | VS Code client, launches the server |
@@ -30,6 +30,7 @@ npm run build        # bundle client and server into out/
 npm run typecheck
 npm test             # build + tokenizer and LSP lifecycle tests
 npm run package      # typecheck + build + .vsix
+npm run install:code # package, then install the .vsix into VS Code (default profile)
 npm run grammar:update    # fetch the grammar from the REx repository, then regenerate the parser
 npm run grammar:generate  # regenerate src/parser/XQuery.ts only
 ```
@@ -38,7 +39,7 @@ npm run grammar:generate  # regenerate src/parser/XQuery.ts only
   building does not. `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript` and applies one small patch
   (public `Parser.reset(l, b, e)`), which goes away once the generator provides it.
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens.
-- **Install:** `code --install-extension xquery-lsp-0.0.1.vsix --force`, then reload the window.
+- **Install:** `code --install-extension basex-lsp-0.0.1.vsix --force`, then reload the window.
 - **Other editors:** run `node out/server.js --stdio` and map the XQuery extensions to it.
   Colours come from the editor's theme for `keyword` / `string`.
 

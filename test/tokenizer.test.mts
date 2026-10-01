@@ -69,3 +69,27 @@ test('errors: characters the parser rejects, and ends after a surrogate pair', (
   assert.deepEqual(analyze('1 + 2').errors[0], { begin: 3, end: 4, message: "Unexpected 'U+00A0'" });
   assert.deepEqual(analyze('<a>\u{1F600}').errors[0], { begin: 3, end: 5, message: 'Unexpected end of query' });
 });
+
+test('declarations of the prolog, with the range of their names', () => {
+  const text = 'module namespace p = "http://p";\ndeclare %public variable $v as xs:integer := 1;\n'
+    + 'declare function local:f($a) { 1 };\nimport module "http://r";\ndeclare option db:chop "no";';
+  assert.deepEqual(analyze(text).declarations.map(d => [d.kind, d.name, d.detail, text.slice(d.nameBegin, d.nameEnd)]), [
+    ['module', 'p', 'http://p', 'p'],
+    ['variable', '$v', undefined, '$v'],
+    ['function', 'local:f', undefined, 'local:f'],
+    ['module', 'http://r', undefined, '"http://r"'],
+    ['option', 'db:chop', undefined, 'db:chop'],
+  ]);
+});
+
+test('declarations: only complete ones, and none for nested expressions', () => {
+  assert.deepEqual(analyze('declare function local:f($a) { let $x := 1 return $x };\ndeclare function local:g(').declarations
+    .map(d => d.name), ['local:f']);
+});
+
+test('URIQualifiedName function names are declared and coloured', () => {
+  const text = 'declare function Q{}map() { Q{http://x}f() };';
+  const result = analyze(text);
+  assert.deepEqual(result.declarations.map(d => [d.kind, d.name]), [['function', 'Q{}map']]);
+  assert.deepEqual(show(text).filter(t => t.startsWith('function:')), ['function:map', 'function:f']);
+});

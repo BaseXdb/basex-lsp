@@ -7,7 +7,7 @@ let client: LanguageClient;
 export function activate(context: ExtensionContext) {
   const module = context.asAbsolutePath(path.join('out', 'server.js'));
   client = new LanguageClient(
-    'xquery', 'XQuery Language Server',
+    'xquery', 'BaseX Language Server',
     { run: { module, transport: TransportKind.ipc }, debug: { module, transport: TransportKind.ipc, options: { execArgv: ['--inspect=6009'] } } },
     { documentSelector: [{ language: 'xquery' }] },
   );

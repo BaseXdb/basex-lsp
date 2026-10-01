@@ -1,9 +1,9 @@
 import {
-  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity,
-  SemanticTokensBuilder, type SemanticTokensLegend,
+  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind,
+  SemanticTokensBuilder, type DocumentSymbol, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze, tokenTypes, type Analysis } from './tokenizer.ts';
+import { analyze, tokenTypes, type Analysis, type Declaration } from './tokenizer.ts';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -14,6 +14,7 @@ connection.onInitialize(() => ({
   capabilities: {
     textDocumentSync: TextDocumentSyncKind.Full,
     semanticTokensProvider: { legend, full: true },
+    documentSymbolProvider: true,
   },
 }));
 
@@ -35,6 +36,23 @@ connection.languages.semanticTokens.on(({ textDocument }) => {
   if (doc) for (const t of analysisOf(doc).tokens)
     builder.push(t.line, t.start, t.length, tokenTypes.indexOf(t.type), 0);
   return builder.build();
+});
+
+const symbolKinds: Record<Declaration['kind'], SymbolKind> = {
+  function: SymbolKind.Function, variable: SymbolKind.Variable, namespace: SymbolKind.Namespace,
+  module: SymbolKind.Module, option: SymbolKind.Property, type: SymbolKind.Struct,
+};
+
+connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return [];
+  return analysisOf(doc).declarations.map(d => ({
+    name: d.name,
+    detail: d.detail,
+    kind: symbolKinds[d.kind],
+    range: { start: doc.positionAt(d.begin), end: doc.positionAt(d.end) },
+    selectionRange: { start: doc.positionAt(d.nameBegin), end: doc.positionAt(d.nameEnd) },
+  }));
 });
 
 documents.onDidChangeContent(({ document }) => {   // also fires when a document is opened

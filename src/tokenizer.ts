@@ -1,14 +1,14 @@
 import { XQuery } from './parser/XQuery.ts';
-import { Classifier, type Raw, type TokenType } from './classify.ts';
+import { Classifier, type Declaration, type Raw, type TokenType } from './classify.ts';
 
-export { tokenTypes, type TokenType } from './classify.ts';
+export { tokenTypes, type Declaration, type TokenType } from './classify.ts';
 
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
 /** A syntax error, as offsets into the text. */
 export interface ParseError { begin: number; end: number; message: string }
 
-export interface Analysis { tokens: Token[]; errors: ParseError[] }
+export interface Analysis { tokens: Token[]; errors: ParseError[]; declarations: Declaration[] }
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
 const RESYNC_LINES = 2;
@@ -53,7 +53,7 @@ function lines(text: string, from: number, to: number): number {
  * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
  * Only the first error, and errors after enough successfully parsed lines, are reported.
  */
-function parse(text: string): { terminals: Raw[]; errors: ParseError[] } {
+function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarations: Declaration[] } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
   const errors: ParseError[] = [];
@@ -75,12 +75,12 @@ function parse(text: string): { terminals: Raw[]; errors: ParseError[] } {
       parser.reset(0, from, from);
     }
   }
-  return { terminals: classifier.tokens, errors };
+  return { terminals: classifier.tokens, errors, declarations: classifier.declarations };
 }
 
 /** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
 export function analyze(text: string): Analysis {
-  const { terminals, errors } = parse(text);
+  const { terminals, errors, declarations } = parse(text);
   const out: Token[] = [];
   let line = 0, lineStart = 0, pos = 0;
 
@@ -133,7 +133,7 @@ export function analyze(text: string): Analysis {
   }
   comments(prev, text.length);
   flush();
-  return { tokens: out, errors };
+  return { tokens: out, errors, declarations };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;
