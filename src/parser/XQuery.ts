@@ -1,7 +1,7 @@
-// This file was generated on Thu Oct 1, 2026 07:06 (UTC+02) by REx v6.3-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
+// This file was generated on Thu Oct 1, 2026 21:16 (UTC+02) by REx v6.3-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
 // REx command line: -glalr 1 -tree -typescript -name XQuery ../../grammar/XQuery-Full-Text-Update-BaseX-40.ebnf
 
-namespace XQuery
+export namespace XQuery
 {
   export interface ParsingEventHandler
   {
@@ -90,6 +90,11 @@ namespace XQuery
       this.thread.reset(0, 0, 0);
     }
 
+    public reset(l: number, b: number, e: number)
+    {
+      this.thread.reset(l, b, e);
+    }
+
     getOffendingToken(e: ParseException)
     {
       var o = e.getOffending();
@@ -137,8 +142,6 @@ namespace XQuery
            + this.input.substring(e.getBegin(), Math.min(this.input.length, e.getBegin() + 64))
            + "...";
     }
-
-    public reset(l: number, b: number, e: number) {this.thread.reset(l, b, e);}
 
     parse_Module()
     {
@@ -8775,5 +8778,3 @@ namespace XQuery
 }
 
 // End
-
-export { XQuery };

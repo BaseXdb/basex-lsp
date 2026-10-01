@@ -42,9 +42,9 @@ npm run grammar:update    # fetch the grammar from the REx repository, then rege
 npm run grammar:generate  # regenerate src/parser/XQuery.ts only
 ```
 
-- **Parser generation** needs REx (`rex` on the PATH, or set `REX`) and Java; the generated parser is committed, so
-  building does not. `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript` and applies one small patch
-  (public `Parser.reset(l, b, e)`), which goes away once the generator provides it.
+- **Parser generation** needs REx (`rex` on the PATH, or set `REX`). The generated parser is committed, so
+  building, testing and packaging do not need it. `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript`;
+  the output is used as generated.
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens.
 - **Install:** `code --install-extension basex-lsp-0.0.1.vsix --force`, then reload the window.
 - **Other editors:** run `node out/server.js --stdio` and map the XQuery extensions to it.
