@@ -1,9 +1,10 @@
 import {
   createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind, FoldingRangeKind,
-  SemanticTokensBuilder, type DocumentSymbol, type SemanticTokensLegend,
+  SemanticTokensBuilder, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze, tokenTypes, type Analysis, type Declaration } from './tokenizer.ts';
+import { analyze, tokenTypes, type Analysis, type Declaration, type Occurrence } from './tokenizer.ts';
+import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -16,6 +17,8 @@ connection.onInitialize(() => ({
     semanticTokensProvider: { legend, full: true },
     documentSymbolProvider: true,
     foldingRangeProvider: true,
+    definitionProvider: true,
+    referencesProvider: true,
   },
 }));
 
@@ -30,6 +33,8 @@ function analysisOf(doc: TextDocument): Analysis {
   }
   return cached.analysis;
 }
+
+const rangeOf = (doc: TextDocument, begin: number, end: number) => ({ start: doc.positionAt(begin), end: doc.positionAt(end) });
 
 connection.languages.semanticTokens.on(({ textDocument }) => {
   const builder = new SemanticTokensBuilder();
@@ -51,9 +56,31 @@ connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
     name: d.name,
     detail: d.detail,
     kind: symbolKinds[d.kind],
-    range: { start: doc.positionAt(d.begin), end: doc.positionAt(d.end) },
-    selectionRange: { start: doc.positionAt(d.nameBegin), end: doc.positionAt(d.nameEnd) },
+    range: rangeOf(doc, d.begin, d.end),
+    selectionRange: rangeOf(doc, d.nameBegin, d.nameEnd),
   }));
+});
+
+const locationOf = (doc: TextDocument, o: Occurrence) => ({ uri: doc.uri, range: rangeOf(doc, o.begin, o.end) });
+
+/** The declaration of the variable, function or type at a position, with what is needed to locate it. */
+function declarationAt(uri: string, position: Position) {
+  const doc = documents.get(uri);
+  if (!doc) return undefined;
+  const { occurrences } = analysisOf(doc);
+  const i = occurrenceAt(occurrences, doc.offsetAt(position));
+  const declaration = i < 0 ? -1 : declarationOf(occurrences, i);
+  return declaration < 0 ? undefined : { doc, occurrences, declaration };
+}
+
+connection.onDefinition(({ textDocument, position }) => {
+  const at = declarationAt(textDocument.uri, position);
+  return at ? locationOf(at.doc, at.occurrences[at.declaration]) : null;
+});
+
+connection.onReferences(({ textDocument, position, context }) => {
+  const at = declarationAt(textDocument.uri, position);
+  return at ? referencesOf(at.occurrences, at.declaration, context.includeDeclaration).map(i => locationOf(at.doc, at.occurrences[i])) : [];
 });
 
 connection.onFoldingRanges(({ textDocument }) => {
@@ -66,7 +93,7 @@ documents.onDidChangeContent(({ document }) => {   // also fires when a document
     uri: document.uri,
     version: document.version,
     diagnostics: analysisOf(document).errors.map(e => ({
-      range: { start: document.positionAt(e.begin), end: document.positionAt(e.end) },
+      range: rangeOf(document, e.begin, e.end),
       message: e.message,
       severity: DiagnosticSeverity.Error,
       code: 'XPST0003',   // static error: syntax error

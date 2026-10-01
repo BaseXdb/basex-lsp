@@ -30,16 +30,18 @@ const TERMINALS: Record<string, TokenType | 'name' | undefined> = {
   "','": undefined, "';'": undefined, "':'": undefined,
 };
 
-const cache = new Map<string, TokenType | 'name' | undefined>();
+const types = new Map(Object.entries(TERMINALS));
 export function terminalType(name: string): TokenType | 'name' | undefined {
-  if (name in TERMINALS) return TERMINALS[name];
-  let t = cache.get(name);
-  if (t === undefined && !cache.has(name)) {
-    t = /^'[A-Za-z]/.test(name) ? 'keyword' : /^'/.test(name) ? 'operator' : undefined;
-    cache.set(name, t);
+  let t = types.get(name);
+  if (t === undefined && !types.has(name)) {
+    t = /^'[A-Za-z]/.test(name) ? 'keyword' : name.startsWith("'") ? 'operator' : undefined;
+    types.set(name, t);
   }
   return t;
 }
+
+/** Terminals whose text may be qualified, as in prefix:local. */
+const QUALIFIED = new Set(['NonKeywordQName', 'URIQualifiedName', 'Wildcard']);
 
 /** Nonterminals whose completion makes their tokens names, even if they are keywords. */
 const NAMES = new Set(['NCName', 'QName', 'EQName', 'UnreservedFunctionQName']);
@@ -87,63 +89,115 @@ const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> =
   NominativeRecordTypeDecl: { kind: 'type', role: 'type' },
 };
 
+/** A use or declaration of a variable, function or type, as the name's extent; `target` is the index of its declaration. */
+export interface Occurrence {
+  kind: 'variable' | 'function' | 'type'; name: string; begin: number; end: number; declaration: boolean;
+  target: number;
+  arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
+  scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
+}
+
+/** Nonterminals that close the scope of the variables declared inside them. */
+const SCOPES = new Set(['FLWORExpr', 'QuantifiedExpr', 'FunctionDecl', 'InlineFunctionExpr', 'CaseClause', 'TypeswitchCases', 'CopyModifyExpr']);
+
+/** Nonterminals binding a variable for what follows them (but not for their own expression). */
+const BINDINGS = new Set(['ForItemBinding', 'ForMemberBinding', 'ForEntryBinding', 'LetValueBinding', 'LetSequenceBinding',
+  'LetArrayBinding', 'LetMapBinding', 'QuantifierBinding']);
+
+/** Nonterminals tracked for occurrences, in addition to SCOPES and BINDINGS. */
+const TRACKED = new Set(['FunctionBody', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
+  'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults']);
+
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
-interface Entry { first: number; last: number; name: boolean }
+interface Entry {
+  first: number; last: number; name: boolean;
+  args?: number;                                   // an argument list: the number of arguments
+  optional?: boolean;                              // a parameter with a default value
+  params?: { arity: number; required: number };    // a parameter list
+  call?: Occurrence;                               // a function call
+}
+
+/** What the classifier does when a nonterminal completes; nonterminals without a rule are chain rules or irrelevant. */
+interface Rule {
+  name?: boolean; role?: TokenType; declaration?: { kind: DeclarationKind; role: TokenType };
+  fold?: 'region' | 'comment'; tracked?: boolean;
+}
+
+const NO_RULE: Rule = {};
+const RULES = new Map<string, Rule>();
+const rule = (name: string): Rule => {
+  let r = RULES.get(name);
+  if (!r) RULES.set(name, r = {});
+  return r;
+};
+for (const name of NAMES) rule(name).name = true;
+for (const [name, role] of Object.entries(ROLES)) rule(name).role = role;
+for (const [name, declaration] of Object.entries(DECLARATIONS)) rule(name).declaration = declaration;
+for (const [name, fold] of Object.entries(FOLDS)) rule(name).fold = fold;
+for (const name of [...TRACKED, ...SCOPES, ...BINDINGS]) rule(name).tracked = true;
 
 /** Collects terminals, and uses nonterminal events to turn names into variables, functions, types, ... */
 export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
   readonly declarations: Declaration[] = [];
   readonly folds: Fold[] = [];
-  private input = '';
-  private body: { begin: number; end: number } | undefined;   // the function body completed last
-  private stack: Entry[] = [];
-  private dollar = false;
+  readonly occurrences: Occurrence[] = [];
+  /** The default namespaces for functions, and for elements and types, as declared in the prolog. */
+  readonly defaults: { function?: string; element?: string } = {};
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
   consumed = 0;
+  private input = '';
+  private stack: Entry[] = [];
+  private dollar = false;
+  private open: Occurrence[] = [];   // variable declarations still waiting for the end of their scope, by position
+  private body: { begin: number; end: number } | undefined;   // the function body completed last
 
-  reset(input?: string): void {
+  reset(input?: string): void {   // also called when the parser is restarted: the tokens are kept
     this.stack.length = 0;
     if (input !== undefined) this.input = input;
-  }   // also called when the parser is restarted: keep the tokens
+  }
 
   terminal(name: string, begin: number, end: number): void {
     // a name token may be claimed by its parent directly, e.g. a URIQualifiedName in a function name
-    this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: !this.dollar && terminalType(name) === 'name' });
+    this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: this.token(name, begin, end).type === 'name' });
     this.consumed = end;
-    this.add(name, begin, end);
   }
 
   nonterminal(name: string, begin: number, end: number, count: number): void {
-    const stack = this.stack, base = stack.length - count;
-    const role = ROLES[name], isName = NAMES.has(name), declaration = DECLARATIONS[name];
-    if (name === 'FunctionBody') this.body = { begin, end };
-    const fold = FOLDS[name];
-    if (fold) this.folds.push({ begin, end, kind: fold });
-    if (count === 1 && !role && !isName && !declaration) return;   // chain rule: the child stands for the parent
+    const stack = this.stack, rule = RULES.get(name) ?? NO_RULE;
+    if (count === 1 && rule === NO_RULE) return;   // a chain rule: the child stands for the parent
+    if (rule.fold) this.folds.push({ begin, end, kind: rule.fold });
     if (count === 0) { stack.push({ first: this.tokens.length, last: this.tokens.length - 1, name: false }); return; }
-    const entry: Entry = { first: stack[base].first, last: stack[stack.length - 1].last, name: isName };
-    if (role) for (let i = base; i < stack.length; i++) if (stack[i].name) this.give(stack[i], role);
-    if (isName) for (let i = entry.first; i <= entry.last; i++) if (this.tokens[i].type === 'keyword') this.tokens[i].type = 'name';
-    if (declaration) this.declare(declaration.kind, declaration.role, begin, end, entry);
+    const base = stack.length - count;
+    const entry: Entry = { first: stack[base].first, last: stack[stack.length - 1].last, name: !!rule.name };
+    if (rule.role) for (let i = base; i < stack.length; i++) if (stack[i].name) this.give(stack[i], rule.role);
+    if (rule.name) for (let i = entry.first; i <= entry.last; i++) if (this.tokens[i].type === 'keyword') this.tokens[i].type = 'name';
+    if (rule.tracked) this.track(name, begin, end, count, entry);
+    if (rule.declaration) this.declare(rule.declaration.kind, rule.declaration.role, begin, end, entry, base);
     stack.length = base;
     stack.push(entry);
   }
 
   /** The parser has stopped at this token, which is not part of any event. */
   skipped(name: string, begin: number, end: number): void {
-    this.add(name, begin, end);
+    this.token(name, begin, end);
   }
 
-  private add(name: string, begin: number, end: number): void {
+  private token(name: string, begin: number, end: number): Raw {
     let type = terminalType(name);
-    // a name right after `$` is a variable, whatever its (possibly keyword) spelling
-    if (this.dollar && type) type = 'variable';
+    if (this.dollar && type) type = 'variable';   // a name right after `$` is a variable, whatever its (possibly keyword) spelling
     this.dollar = name === "'$'";
-    this.tokens.push({ begin, end, type, qualified: name === 'NonKeywordQName' || name === 'URIQualifiedName' || name === 'Wildcard' });
+    const token = { begin, end, type, qualified: QUALIFIED.has(name) };
+    this.tokens.push(token);
+    return token;
   }
 
-  private declare(kind: DeclarationKind, role: TokenType, begin: number, end: number, e: Entry): void {
+  private give(e: Entry, role: TokenType): void {
+    for (let i = e.first; i <= e.last; i++) this.tokens[i].type = role;
+    e.name = false;
+  }
+
+  private declare(kind: DeclarationKind, role: TokenType, begin: number, end: number, e: Entry, base: number): void {
     const text = this.input, tokens = this.tokens;
     const isDollar = (t: Raw) => t.end - t.begin === 1 && text[t.begin] === '$';
     const find = (type: TokenType, from = e.first) => {
@@ -162,6 +216,11 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
     this.declarations.push({ kind, name, detail, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
+    if (kind === 'function' || kind === 'type') {
+      const params = this.stack.slice(base).find(k => k.params)?.params;
+      const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
+      o.required = params?.required ?? 0;
+    }
   }
 
   /** The text between the name of a function and its body (or `external`): its parameters and result type. */
@@ -180,8 +239,75 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     return detail.replace(/\s+/g, ' ');
   }
 
-  private give(e: Entry, role: TokenType): void {
-    for (let i = e.first; i <= e.last; i++) this.tokens[i].type = role;
-    e.name = false;
+  private text(first: number, last: number): string {
+    return this.input.slice(this.tokens[first].begin, this.tokens[last].end);
+  }
+
+  /** A use or declaration of the name made of the tokens `first..last`. */
+  private occurrence(kind: Occurrence['kind'], declaration: boolean, begin: number, first: number, last: number, arity?: number): Occurrence {
+    const end = this.tokens[last].end;
+    const o: Occurrence = { kind, name: this.text(first, last), begin, end, declaration, target: -1, arity, scopeBegin: end, scopeEnd: Infinity };
+    this.occurrences.push(o);
+    return o;
+  }
+
+  /** The index into `open` from which the declarations lie within a construct that begins at `begin`. */
+  private openSince(begin: number): number {
+    let i = this.open.length;
+    while (i > 0 && this.open[i - 1].begin >= begin) i--;
+    return i;
+  }
+
+  /** Occurrences of variables, functions and types, and the extents of the scopes of variables. */
+  private track(name: string, begin: number, end: number, count: number, entry: Entry): void {
+    const stack = this.stack, base = stack.length - count, tokens = this.tokens;
+    const first = stack[base], second = stack[base + 1];   // the children that matter, in most cases
+    const start = (e: Entry) => tokens[e.first].begin;
+    switch (name) {
+      case 'VarRef': this.occurrence('variable', false, start(first), second.first, second.last); break;
+      case 'VarName': case 'VarNameAndType':
+        this.open.push(this.occurrence('variable', true, start(first), second.first, second.last)); break;
+      case 'FunctionCall': entry.call = this.occurrence('function', false, start(first), first.first, first.last, second.args ?? 0); break;
+      case 'ArrowTarget': if (first.call) first.call.arity!++; break;   // the left-hand side of the arrow is the first argument
+      case 'NamedFunctionRef':
+        this.occurrence('function', false, start(first), first.first, first.last, Number(this.text(stack[base + 2].first, stack[base + 2].last))); break;
+      case 'TypeName': this.occurrence('type', false, start(first), first.first, first.last); break;
+      // lists nest to the left: [list ',' item], or are flat: [item (',' item)*]
+      case 'PositionalArguments': case 'KeywordArguments': entry.args = (first.args ?? 1) + ((count - 1) >> 1); break;
+      case 'ArgumentList': entry.args = stack.slice(base).reduce((n, k) => n + (k.args ?? 0), 0); break;
+      case 'ParamWithDefault': entry.optional = count > 1; break;
+      case 'ParamListWithDefaults': {
+        let { arity, required } = first.params ?? { arity: 1, required: first.optional ? 0 : 1 };
+        for (let i = base + 2; i < stack.length; i += 2) { arity++; if (!stack[i].optional) required++; }
+        entry.params = { arity, required };
+        break;
+      }
+      case 'FunctionBody': this.body = { begin, end }; break;
+      case 'DefaultNamespaceDecl': {   // declare [fixed] default (function|element) namespace "uri"
+        let kind: 'function' | 'element' | undefined, uri: string | undefined;
+        for (let i = entry.first; i <= entry.last; i++) {
+          const word = this.text(i, i);
+          if (tokens[i].type === 'string') uri = word.slice(1, -1);
+          else if (word === 'function' || word === 'element') kind = word;
+        }
+        if (kind && uri !== undefined) this.defaults[kind] = uri;
+        break;
+      }
+      case 'VarDecl':   // a global variable is visible everywhere
+        for (const o of this.open.splice(this.openSince(begin))) o.scopeBegin = 0;
+        break;
+      case 'CopyModifyExpr':   // [copy, $v, :=, source, (',', $v, :=, source)*, modify, expr, return, expr]
+        for (let k = 1; k + 2 < count - 4; k += 4) {   // a copy variable is visible behind its own source expression
+          const v = this.open.find(o => o.begin === start(stack[base + k]));
+          if (v) v.scopeBegin = tokens[stack[base + k + 2].last].end;
+        }
+        for (const o of this.open.splice(this.openSince(begin))) o.scopeEnd = end;
+        break;
+      default:
+        if (BINDINGS.has(name))   // the variables declared inside become visible behind the binding
+          for (let i = this.openSince(begin); i < this.open.length; i++) this.open[i].scopeBegin = end;
+        else if (SCOPES.has(name))
+          for (const o of this.open.splice(this.openSince(begin))) o.scopeEnd = end;
+    }
   }
 }

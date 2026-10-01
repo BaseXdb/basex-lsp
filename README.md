@@ -19,7 +19,8 @@ parser is restarted at the error position (or behind the offending token), so th
 
 | File | Role |
 | --- | --- |
-| `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges |
+| `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references |
+| `src/navigate.ts` | resolves uses of variables, functions and types to their declarations, within one file |
 | `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
 | `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |

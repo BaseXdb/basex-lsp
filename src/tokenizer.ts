@@ -1,7 +1,8 @@
 import { XQuery } from './parser/XQuery.ts';
-import { Classifier, type Declaration, type Fold, type Raw, type TokenType } from './classify.ts';
+import { Classifier, type Declaration, type Fold, type Occurrence, type TokenType } from './classify.ts';
+import { resolve } from './navigate.ts';
 
-export { tokenTypes, type Declaration, type TokenType } from './classify.ts';
+export { tokenTypes, type Declaration, type Occurrence, type TokenType } from './classify.ts';
 
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
@@ -11,7 +12,10 @@ export interface ParseError { begin: number; end: number; message: string }
 /** Lines `startLine..endLine` can be folded; the first line stays visible. */
 export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }
 
-export interface Analysis { tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[] }
+export interface Analysis {
+  tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
+  occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
+}
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
 const RESYNC_LINES = 2;
@@ -26,9 +30,10 @@ function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string,
   const begin = e.getBegin(), end = e.getEnd();
   if (e.isAmbiguousInput()) return { begin, end, message: 'Ambiguous input' };
 
-  const expected = [...new Set(parser.getExpectedTokenSet(e).filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
+  const tokens = parser.getExpectedTokenSet(e);
+  const expected = [...new Set(tokens.filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
   const hint = expected.length > 0 && expected.length <= 5 ? `; expected ${expected.join(' or ')}` : '';
-  if (parser.getExpectedTokenSet(e).includes("':)'")) {
+  if (tokens.includes("':)'")) {
     const open = text.lastIndexOf('(:', begin);
     return { begin: open < 0 ? begin : open, end: text.length, message: 'Unterminated comment' };
   }
@@ -56,7 +61,7 @@ function lines(text: string, from: number, to: number): number {
  * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
  * Only the first error, and errors after enough successfully parsed lines, are reported.
  */
-function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarations: Declaration[]; folds: Fold[] } {
+function parse(text: string): { classifier: Classifier; errors: ParseError[] } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
   const errors: ParseError[] = [];
@@ -78,18 +83,23 @@ function parse(text: string): { terminals: Raw[]; errors: ParseError[]; declarat
       parser.reset(0, from, from);
     }
   }
-  return { terminals: classifier.tokens, errors, declarations: classifier.declarations, folds: classifier.folds };
+  return { classifier, errors };
+}
+
+/** The offsets at which the lines of the text begin. */
+function lineStartsOf(text: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10)) starts.push(i + 1);
+  }
+  return starts;
 }
 
 const CLOSERS = ['}', ')', ']', '</', '-->', ']]>'];
 
 /** Folding ranges for the extents; a closing delimiter on a line of its own stays visible, and one range per start line. */
-function foldingRanges(text: string, nodes: Fold[]): FoldingRange[] {
-  const lineStarts = [0];
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10)) lineStarts.push(i + 1);
-  }
+function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): FoldingRange[] {
   const lineOf = (offset: number) => {
     let lo = 0, hi = lineStarts.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= offset) lo = mid; else hi = mid - 1; }
@@ -114,23 +124,20 @@ function foldingRanges(text: string, nodes: Fold[]): FoldingRange[] {
 
 /** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
 export function analyze(text: string): Analysis {
-  const { terminals, errors, declarations, folds: nodes } = parse(text);
+  const { classifier, errors } = parse(text);
+  const { declarations, occurrences, folds: nodes } = classifier;
+  const lineStarts = lineStartsOf(text);
   const out: Token[] = [];
-  let line = 0, lineStart = 0, pos = 0;
+  let line = 0;
 
-  const advance = (to: number) => {   // move line bookkeeping forward to offset `to`
-    for (; pos < to; pos++) {
-      const c = text.charCodeAt(pos);
-      if (c === 10 || (c === 13 && text.charCodeAt(pos + 1) !== 10)) { line++; lineStart = pos + 1; }
-    }
-  };
   const emit = (begin: number, end: number, type: TokenType) => {   // one token per line
     for (let s = begin; s < end;) {
-      advance(s);
-      let e = s;
-      while (e < end && text.charCodeAt(e) !== 10 && text.charCodeAt(e) !== 13) e++;
-      if (e > s) out.push({ line, start: s - lineStart, length: e - s, type });
-      s = e + (text.startsWith('\r\n', e) ? 2 : 1);
+      while (line + 1 < lineStarts.length && lineStarts[line + 1] <= s) line++;
+      const next = line + 1 < lineStarts.length ? lineStarts[line + 1] : text.length;
+      let e = Math.min(end, next);
+      while (e > s && (text[e - 1] === '\n' || text[e - 1] === '\r')) e--;   // without the line end
+      if (e > s) out.push({ line, start: s - lineStarts[line], length: e - s, type });
+      s = next;
     }
   };
 
@@ -155,7 +162,7 @@ export function analyze(text: string): Analysis {
     }
   };
 
-  for (const t of terminals) {
+  for (const t of classifier.tokens) {
     if (t.begin < prev) continue;
     comments(prev, t.begin);
     prev = t.end;
@@ -168,7 +175,9 @@ export function analyze(text: string): Analysis {
   }
   comments(prev, text.length);
   flush();
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, nodes) };
+  occurrences.sort((a, b) => a.begin - b.begin);
+  resolve(occurrences, declarations, classifier.defaults);
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

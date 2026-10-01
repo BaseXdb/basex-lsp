@@ -120,3 +120,22 @@ test('folding ranges are served', async () => {
     s.stop();
   }
 });
+
+test('definition and references', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///e.xq', textDocument = { uri };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'declare function local:f($a) { $a };\nlocal:f(1)' } } });
+    const definition = await s.request('textDocument/definition', { textDocument, position: { line: 1, character: 3 } });   // on local:f
+    assert.deepEqual(definition, { uri, range: { start: { line: 0, character: 17 }, end: { line: 0, character: 24 } } });
+    const refs = await s.request('textDocument/references', { textDocument, position: { line: 0, character: 26 }, context: { includeDeclaration: false } });   // on $a
+    assert.deepEqual(refs.map((r: any) => [r.range.start.line, r.range.start.character]), [[0, 31]]);
+    const all = await s.request('textDocument/references', { textDocument, position: { line: 1, character: 7 }, context: { includeDeclaration: true } });   // right behind local:f
+    assert.deepEqual(all.map((r: any) => [r.range.start.line, r.range.start.character]), [[0, 17], [1, 0]]);
+    assert.equal(await s.request('textDocument/definition', { textDocument, position: { line: 1, character: 9 } }), null);   // on `1`
+  } finally {
+    s.stop();
+  }
+});

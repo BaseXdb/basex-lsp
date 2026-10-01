@@ -137,3 +137,88 @@ test('function signature details omit comments without stripping comment-like te
     ['local:g', '()'],
   ]);
 });
+
+/** For each use of the given kind, the text of its declaration (or null), with the position of that declaration. */
+function resolved(text: string, kind: 'variable' | 'function' | 'type') {
+  const { occurrences } = analyze(text);
+  return occurrences.filter(o => o.kind === kind && !o.declaration).map(o =>
+    [text.slice(o.begin, o.end), o.target < 0 ? null : occurrences[o.target].begin] as const);
+}
+
+test('variables: scopes, shadowing, and bindings that are not visible in their own expression', () => {
+  const text = 'declare variable $g := 1;\nlet $x := 1 let $x := $x + 1\nfor $i at $p in (1, 2) where $i > $x\n'
+    + 'return ($x, $p, $g, $none, some $s in (1) satisfies $s > $i)';
+  const at = (s: string, n = 0) => { let i = -1; for (let k = 0; k <= n; k++) i = text.indexOf(s, i + 1); return i; };
+  assert.deepEqual(resolved(text, 'variable'), [
+    ['$x', at('$x')],           // in `$x + 1`: the first $x
+    ['$i', at('$i')],           // in `where $i`
+    ['$x', at('$x', 1)],        // in `where ... > $x`: the second $x
+    ['$x', at('$x', 1)],
+    ['$p', at('$p')],
+    ['$g', at('$g')],
+    ['$none', null],
+    ['$s', at('$s')],
+    ['$i', at('$i')],
+  ]);
+});
+
+test('variables: parameters are local to their function, and a typeswitch default variable too', () => {
+  const text = 'declare function local:f($a) { $a };\ndeclare function local:g($a) { $a };\n$a,\n'
+    + 'typeswitch (1) case $c as xs:integer return $c default $d return $d';
+  const { occurrences } = analyze(text);
+  const targets = occurrences.filter(o => o.kind === 'variable' && !o.declaration).map(o => o.target < 0 ? null : occurrences[o.target].begin);
+  assert.deepEqual(targets, [text.indexOf('$a'), text.indexOf('$a', text.indexOf('local:g')), null,
+    text.indexOf('$c'), text.indexOf('$d')]);
+});
+
+test('functions are resolved by name and arity, honouring defaults; types by name', () => {
+  const text = 'declare function local:f($a, $b := 2) { 1 };\ndeclare function local:f($a, $b, $c) { 2 };\n'
+    + 'declare type my:t as xs:integer;\nlocal:f(1), local:f(1, 2), local:f(1, 2, 3), local:f#3, local:g(), 1 instance of my:t';
+  const second = text.indexOf('local:f', 5 + text.indexOf('local:f'));
+  assert.deepEqual(resolved(text, 'function'), [
+    ['local:f', 17], ['local:f', 17], ['local:f', second], ['local:f', second], ['local:g', null],
+  ]);
+  assert.deepEqual(resolved(text, 'type'), [['xs:integer', null], ['my:t', text.indexOf('my:t')]]);
+});
+
+test('functions: the target of an arrow gets the left-hand side as its first argument', () => {
+  const text = 'declare function local:f($a) { 1 };\ndeclare function local:f($a, $b) { 2 };\n'
+    + 'declare function local:d($a, $b := 0) { 3 };\n1 => local:f(2), 1 =!> local:f(), local:f(1), 1 => local:d(), local:d(1, 2)';
+  const first = text.indexOf('local:f'), second = text.indexOf('local:f', first + 1), d = text.indexOf('local:d');
+  assert.deepEqual(resolved(text, 'function'), [
+    ['local:f', second],   // 1 => local:f(2): two arguments
+    ['local:f', first],    // 1 =!> local:f(): one argument
+    ['local:f', first],    // local:f(1): not an arrow target
+    ['local:d', d],        // 1 => local:d(): one argument, the second parameter has a default
+    ['local:d', d],
+  ]);
+});
+
+test('variables: a copy variable is visible behind its own source expression', () => {
+  const text = 'declare variable $x := <a/>;\ncopy $x := $x modify delete node $x/b return $x';
+  const global = text.indexOf('$x'), copy = text.indexOf('copy $x') + 5;
+  assert.deepEqual(resolved(text, 'variable'), [['$x', global], ['$x', copy], ['$x', copy]]);
+  const two = 'copy $a := 1, $b := $a modify () return $b';
+  assert.deepEqual(resolved(two, 'variable'), [['$a', two.indexOf('$a')], ['$b', two.indexOf('$b')]]);
+});
+
+test('names are resolved by namespace URI, so equivalent prefixes find the same declaration', () => {
+  const text = 'declare namespace a = "urn:x";\ndeclare namespace b = "urn:x";\ndeclare variable $a:v := 1;\n'
+    + 'declare function a:f() { 1 };\ndeclare type a:t as xs:integer;\n'
+    + 'b:f(), $b:v, Q{urn:x}f(), $Q{urn:x}v, 1 instance of b:t, $c:v';
+  const f = text.indexOf('a:f'), v = text.indexOf('$a:v'), t = text.indexOf('a:t');
+  assert.deepEqual(resolved(text, 'function'), [['b:f', f], ['Q{urn:x}f', f]]);
+  assert.deepEqual(resolved(text, 'variable'), [['$b:v', v], ['$Q{urn:x}v', v], ['$c:v', null]]);
+  assert.deepEqual(resolved(text, 'type'), [['xs:integer', null], ['b:t', t]]);
+});
+
+test('unprefixed names are expanded with the default function and element namespaces', () => {
+  const text = 'declare default function namespace "urn:x";\ndeclare default element namespace "urn:t";\n'
+    + 'declare function f() { 1 };\ndeclare type t as xs:integer;\nQ{urn:x}f(), f(), 1 instance of Q{urn:t}t, 1 instance of t, Q{urn:y}f()';
+  const f = text.indexOf('f()'), t = text.indexOf('declare type t') + 13;
+  assert.deepEqual(resolved(text, 'function'), [['Q{urn:x}f', f], ['f', f], ['Q{urn:y}f', null]]);
+  assert.deepEqual(resolved(text, 'type'), [['xs:integer', null], ['Q{urn:t}t', t], ['t', t]]);
+  // without a default function namespace, unprefixed names are in no namespace (a call falls back to fn, which cannot be declared)
+  const plain = 'declare function f() { 1 };\nf(), fn:f(), local:f()';
+  assert.deepEqual(resolved(plain, 'function'), [['f', plain.indexOf('f()')], ['fn:f', null], ['local:f', null]]);
+});
