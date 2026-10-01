@@ -61,7 +61,8 @@ test('errors: no errors for valid, empty or comment-only text', () => {
 
 test('errors: follow-on errors are suppressed until some lines were parsed after a restart', () => {
   assert.equal(analyze('1 2\n3 4\n5 6\n7 8').errors.length, 1);
-  assert.equal(analyze('(1,\n2,\n3,\n4,\n5,\n6 7\n8,\n9,\n10, 11 12').errors.length, 2);
+  const text = '(1,\n2,\n3,\n4,\n5,\n6 7\n8,\n9,\n10, 11 12';
+  for (const eol of ['\n', '\r\n', '\r']) assert.equal(analyze(text.replaceAll('\n', eol)).errors.length, 2);
 });
 
 test('errors: characters the parser rejects, and ends after a surrogate pair', () => {

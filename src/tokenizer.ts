@@ -51,17 +51,28 @@ function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string,
   return { begin, end: begin + found.length, message: `Unexpected '${shown}'${hint}` };
 }
 
-function lines(text: string, from: number, to: number): number {
-  let n = 0;
-  for (let i = from; i < to; i++) if (text.charCodeAt(i) === 10) n++;
-  return n;
+/** The offsets at which the lines of the text begin. */
+function lineStartsOf(text: string): number[] {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10)) starts.push(i + 1);
+  }
+  return starts;
+}
+
+/** The line containing an offset, found in the shared line-start index. */
+function lineOf(starts: number[], offset: number): number {
+  let lo = 0, hi = starts.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= offset) lo = mid; else hi = mid - 1; }
+  return lo;
 }
 
 /**
  * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
  * Only the first error, and errors after enough successfully parsed lines, are reported.
  */
-function parse(text: string): { classifier: Classifier; errors: ParseError[] } {
+function parse(text: string, lineStarts: number[]): { classifier: Classifier; errors: ParseError[] } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
   const errors: ParseError[] = [];
@@ -72,7 +83,7 @@ function parse(text: string): { classifier: Classifier; errors: ParseError[] } {
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
       const begin = e.getBegin(), token = parser.getOffendingToken(e);
-      if (errors.length === 0 || lines(text, from, Math.max(classifier.consumed, from)) >= RESYNC_LINES) {
+      if (errors.length === 0 || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
         const error = describe(parser, e, text, classifier.consumed);
         if (error) errors.push(error);
       }
@@ -86,29 +97,14 @@ function parse(text: string): { classifier: Classifier; errors: ParseError[] } {
   return { classifier, errors };
 }
 
-/** The offsets at which the lines of the text begin. */
-function lineStartsOf(text: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 10 || (c === 13 && text.charCodeAt(i + 1) !== 10)) starts.push(i + 1);
-  }
-  return starts;
-}
-
 const CLOSERS = ['}', ')', ']', '</', '-->', ']]>'];
 
 /** Folding ranges for the extents; a closing delimiter on a line of its own stays visible, and one range per start line. */
 function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): FoldingRange[] {
-  const lineOf = (offset: number) => {
-    let lo = 0, hi = lineStarts.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= offset) lo = mid; else hi = mid - 1; }
-    return lo;
-  };
   const ranges = new Map<number, FoldingRange>();
   for (const { begin, end, kind } of nodes) {
-    const startLine = lineOf(begin);
-    let endLine = lineOf(Math.max(end - 1, begin));
+    const startLine = lineOf(lineStarts, begin);
+    let endLine = lineOf(lineStarts, Math.max(end - 1, begin));
     if (endLine <= startLine) continue;   // single line: nothing to fold
     if (kind !== 'comment') {
       let i = lineStarts[endLine];
@@ -124,9 +120,9 @@ function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): Foldi
 
 /** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
 export function analyze(text: string): Analysis {
-  const { classifier, errors } = parse(text);
-  const { declarations, occurrences, folds: nodes } = classifier;
   const lineStarts = lineStartsOf(text);
+  const { classifier, errors } = parse(text, lineStarts);
+  const { declarations, occurrences, folds: nodes } = classifier;
   const out: Token[] = [];
   let line = 0;
 
