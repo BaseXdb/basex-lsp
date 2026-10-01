@@ -127,3 +127,13 @@ test('function declarations carry their signature as detail', () => {
     ['local:h', '()'],
   ]);
 });
+
+test('function signature details omit comments without stripping comment-like text in literals', () => {
+  const text = 'declare function local:f(: name :)($a as xs:string (: outer (: inner :) end :), '
+    + '$b := "(: literal :)") (: result :) as xs:string (: body :) { $a };\n'
+    + 'declare function local:g() (: before external :) external;';
+  assert.deepEqual(analyze(text).declarations.map(d => [d.name, d.detail]), [
+    ['local:f', '($a as xs:string, $b := "(: literal :)") as xs:string'],
+    ['local:g', '()'],
+  ]);
+});

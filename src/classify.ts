@@ -157,7 +157,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       name = text.slice(tokens[n].begin, tokens[n].end);
       if (kind === 'variable') name = '$' + name;
       if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = unquote(tokens[uri]);
-      if (kind === 'function') detail = this.signature(tokens[n].end, end, tokens[e.last]);
+      if (kind === 'function') detail = this.signature(tokens[n].end, end, e);
     } else if (kind === 'module' && (n = find('string')) >= 0) name = unquote(tokens[n]);   // import without prefix
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
@@ -165,10 +165,19 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   }
 
   /** The text between the name of a function and its body (or `external`): its parameters and result type. */
-  private signature(from: number, end: number, last: Raw): string {
+  private signature(from: number, end: number, e: Entry): string {
+    const last = this.tokens[e.last];
     let to = this.body?.end === end ? this.body.begin : end;   // an enclosing function's body is not ours
     if (to === end && this.input.slice(last.begin, last.end) === 'external') to = last.begin;
-    return this.input.slice(from, to).replace(/\s+/g, ' ').trim();
+    let detail = '', prev = from;
+    for (let i = e.first; i <= e.last; i++) {   // the tokens only: whitespace and comments lie between them
+      const t = this.tokens[i], text = this.input.slice(t.begin, t.end);
+      if (t.begin < from || t.begin >= to) continue;
+      if (t.begin > prev && detail && !'(['.includes(detail.at(-1)!) && !',)]'.includes(text[0])) detail += ' ';   // a gap is one space
+      detail += text;
+      prev = t.end;
+    }
+    return detail.replace(/\s+/g, ' ');
   }
 
   private give(e: Entry, role: TokenType): void {
