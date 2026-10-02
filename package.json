@@ -40,12 +40,12 @@
         ],
         "extensions": [
           ".xq",
+          ".xqm",
           ".xqy",
           ".xql",
-          ".xqm",
-          ".xquery",
           ".xqu",
-          ".xqws"
+          ".xquery",
+          ".xpath"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -54,6 +54,16 @@
       "[xquery]": {
         "editor.semanticHighlighting.enabled": true,
         "editor.links": false
+      }
+    },
+    "configuration": {
+      "title": "BaseX",
+      "properties": {
+        "basex.repository": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The repository of BaseX (its option `REPOPATH`), in which modules are looked up when an `import module` has no location hint. If empty, it is taken from the options file `.basex` of the BaseX home directory, or else the nearest folder `repo` next to the file or above it."
+        }
       }
     },
     "grammars": [

@@ -9,7 +9,7 @@ export function activate(context: ExtensionContext) {
   client = new LanguageClient(
     'xquery', 'BaseX Language Server',
     { run: { module, transport: TransportKind.ipc }, debug: { module, transport: TransportKind.ipc, options: { execArgv: ['--inspect=6009'] } } },
-    { documentSelector: [{ language: 'xquery' }] },
+    { documentSelector: [{ language: 'xquery' }], synchronize: { configurationSection: 'basex' } },
   );
   return client.start();
 }

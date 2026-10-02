@@ -3,9 +3,9 @@ import {
   SemanticTokensBuilder, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze, tokenTypes, type Analysis, type Declaration, type Hint, type Occurrence } from './tokenizer.ts';
+import { analyze, tokenTypes, type Analysis, type Declaration, type Import, type Literal, type Occurrence } from './tokenizer.ts';
 import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
-import { readModule, resolveHint } from './modules.ts';
+import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,17 +15,41 @@ const documents = new TextDocuments(TextDocument);
 
 const legend: SemanticTokensLegend = { tokenTypes: [...tokenTypes], tokenModifiers: [] };
 
-connection.onInitialize(() => ({
-  capabilities: {
-    textDocumentSync: TextDocumentSyncKind.Full,
-    semanticTokensProvider: { legend, full: true },
-    documentSymbolProvider: true,
-    foldingRangeProvider: true,
-    definitionProvider: true,
-    referencesProvider: true,
-    documentLinkProvider: {},
-  },
-}));
+/**
+ * The repository of BaseX to look for modules in, if it is configured: the setting `basex.repository`, or else the
+ * environment variable BASEX_REPOPATH. Without it, the repository is determined from the document (see `repositories`).
+ */
+let repository: string | undefined = process.env.BASEX_REPOPATH || undefined;
+let configurable = false;   // whether the client can be asked for settings
+
+connection.onInitialize(params => {
+  configurable = !!params.capabilities.workspace?.configuration;
+  return {
+    capabilities: {
+      textDocumentSync: TextDocumentSyncKind.Full,
+      semanticTokensProvider: { legend, full: true },
+      documentSymbolProvider: true,
+      foldingRangeProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      documentLinkProvider: {},
+    },
+  };
+});
+
+async function loadSettings() {
+  if (!configurable) return;
+  try {
+    const settings = await connection.workspace.getConfiguration('basex');
+    repository = settings?.repository || process.env.BASEX_REPOPATH || undefined;
+  } catch {
+    // keep what there is
+  }
+  documents.all().forEach(validate);   // which modules are found depends on the repository
+}
+
+connection.onInitialized(loadSettings);
+connection.onDidChangeConfiguration(loadSettings);
 
 /** The analysis of each open document, for the version it was made for; all features share it. */
 const analyses = new Map<string, { version: number; analysis: Analysis }>();
@@ -105,31 +129,34 @@ function declarationAt(uri: string, position: Position) {
   return declaration < 0 ? undefined : { doc, occurrences, declaration };
 }
 
-/** The file that a location hint of a module import designates, if there is such a file. */
-const moduleFile = (doc: TextDocument, hint: Hint) => resolveHint(hint.text, doc.uri, analysisOf(doc).baseUri);
+/** The module file that a site of an import designates, if there is such a file: a location hint, or else the namespace. */
+const moduleFile = (doc: TextDocument, imported: Import, site: Literal) => resolveSite(imported, site, doc.uri, analysisOf(doc).baseUri, repository);
 
 connection.onDefinition(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
   const offset = doc.offsetAt(position);
-  const hint = analysisOf(doc).hints.find(h => h.begin <= offset && offset <= h.end);   // on a location hint: open the module
-  const file = hint && moduleFile(doc, hint);
-  if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
-  const analysis = analysisOf(doc), i = occurrenceAt(analysis.occurrences, offset);
+  const analysis = analysisOf(doc);
+  for (const imported of analysis.imports) {   // on a location hint, or on the namespace of an import without: open the module
+    const site = sites(imported).find(s => s.begin <= offset && offset <= s.end);
+    const file = site && moduleFile(doc, imported, site);
+    if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
+  }
+  const i = occurrenceAt(analysis.occurrences, offset);
   if (i < 0) return null;
   const declaration = declarationOf(analysis.occurrences, i);
   if (declaration >= 0) return locationOf(doc, analysis.occurrences[declaration]);
-  const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule);   // not declared here
+  const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule, repository);   // not declared here
   return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
 });
 
 connection.onDocumentLinks(({ textDocument }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return [];
-  return analysisOf(doc).hints.flatMap(h => {
-    const target = moduleFile(doc, h);
-    return target ? [{ range: rangeOf(doc, h.begin, h.end), target, tooltip: 'Open module' }] : [];
-  });
+  return analysisOf(doc).imports.flatMap(imported => sites(imported).flatMap(site => {
+    const target = moduleFile(doc, imported, site);
+    return target ? [{ range: rangeOf(doc, site.begin, site.end), target, tooltip: 'Open module' }] : [];
+  }));
 });
 
 connection.onReferences(({ textDocument, position, context }) => {
@@ -142,19 +169,31 @@ connection.onFoldingRanges(({ textDocument }) => {
   return doc ? analysisOf(doc).folds.map(f => ({ ...f, kind: f.kind === 'comment' ? FoldingRangeKind.Comment : undefined })) : [];
 });
 
-documents.onDidChangeContent(({ document }) => {   // also fires when a document is opened
+function validate(document: TextDocument) {
+  const analysis = analysisOf(document);
   connection.sendDiagnostics({
     uri: document.uri,
     version: document.version,
-    diagnostics: analysisOf(document).errors.map(e => ({
-      range: rangeOf(document, e.begin, e.end),
-      message: e.message,
-      severity: DiagnosticSeverity.Error,
-      code: 'XPST0003',   // static error: syntax error
-      source: 'xquery',
-    })),
+    diagnostics: [
+      ...analysis.errors.map(e => ({
+        range: rangeOf(document, e.begin, e.end),
+        message: e.message,
+        severity: DiagnosticSeverity.Error,
+        code: 'XPST0003',   // static error: syntax error
+        source: 'xquery',
+      })),
+      ...moduleProblems(analysis.imports, document.uri, analysis.baseUri, repository).map(p => ({
+        range: rangeOf(document, p.begin, p.end),
+        message: p.text,
+        severity: p.severity === 'error' ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+        code: 'XQST0059',   // static error: no module found for an import
+        source: 'xquery',
+      })),
+    ],
   });
-});
+}
+
+documents.onDidChangeContent(({ document }) => validate(document));   // also fires when a document is opened
 
 documents.onDidClose(({ document }) => {
   analyses.delete(document.uri);

@@ -3,7 +3,7 @@
 <plugin>
   <extension point="org.eclipse.core.contenttype.contentTypes">
     <content-type id="org.basex.lsp.eclipse.xquery" name="XQuery" base-type="org.eclipse.core.runtime.text"
-                  file-extensions="xq,xqy,xql,xqm,xquery,xqu,xqws"/>
+                  file-extensions="xq,xqm,xqy,xql,xqu,xquery,xpath"/>
   </extension>
   <extension point="org.eclipse.ui.editors">
     <editorContentTypeBinding contentTypeId="org.basex.lsp.eclipse.xquery"

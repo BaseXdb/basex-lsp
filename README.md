@@ -23,8 +23,9 @@ parser is restarted at the error position (or behind the offending token), so th
 | --- | --- |
 | `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references, document links |
 | `src/navigate.ts` | resolves uses of variables, functions and types to their declarations within a module, by namespace URI and local name |
-| `src/modules.ts` | resolves the location hints of `import module ... at` to files (relative to the document or `declare base-uri`) |
-| `src/imports.ts` | finds the declaration of a name in the modules imported with location hints |
+| `src/modules.ts` | finds the files of module imports (location hints relative to the document or `declare base-uri`, or the repo), and reports imports without a module |
+| `src/imports.ts` | finds the declaration of a name in the modules of its imports |
+| `src/repository.ts` | the repositories of BaseX (setting, `.basex`, nearest `repo`), its rule for the file of a namespace, and the modules BaseX provides |
 | `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
 | `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
@@ -74,25 +75,49 @@ node /path/to/out/server.js --stdio
 
 (`--node-ipc`, `--socket=<port>` and `--pipe=<name>` work as well.) A client has to provide:
 
-- **Files:** the extensions `.xq .xqy .xql .xqm .xquery .xqu .xqws`, with the language id `xquery`.
+- **Files:** the extensions `.xq .xqm .xqy .xql .xqu .xquery .xpath`, which are those of BaseX, with the language id `xquery`.
 - **Semantic tokens:** the server offers `textDocument/semanticTokens/full`, with the standard token types `keyword`,
   `string`, `number`, `operator`, `comment`, `regexp`, `decorator`, `variable`, `function`, `method`, `parameter`,
   `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
   There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
 
 What the server provides: semantic tokens, syntax error diagnostics (code `XPST0003`), document symbols, folding
-ranges, go to definition and find references, and document links for the location hints of
-`import module ... at "file.xqm"`, with full document sync. Go to definition also opens the module of a hint, and finds
-functions, variables and types in the modules imported that way, using the unsaved version of a module if it is open;
-find references stays within one file. Only local files are followed, and imports without `at`, which BaseX looks up in
-its repository, are not resolved. Module files are read as BaseX reads them: as UTF-8, or as UTF-16 if they begin with
+ranges, go to definition and find references, document links, and diagnostics for module imports that cannot be
+resolved, with full document sync.
+
+Module imports are followed as far as BaseX does it for local files. With location hints (`import module ... at
+"file.xqm"`), a hint is a link and go to definition opens its module; a hint that is not an existing local file is an
+error (`XQST0059`, "Cannot retrieve module"). Without hints, the module is looked for in the repository of BaseX, by the
+path that BaseX derives from the namespace (`http://basex.org/modules/m` becomes `org/basex/modules/m.xqm`), and the
+namespace is the link. Modules that BaseX provides itself, and `java:` modules, need no file. Go to definition also finds
+functions, variables and types in the modules of the imports, using the unsaved version of a module if it is open; find
+references stays within one file. Module files are read as BaseX reads them: as UTF-8, or as UTF-16 if they begin with
 a byte order mark, and an `encoding` in the version declaration is ignored, as in BaseX.
+
+**The repository** is the option `REPOPATH` of BaseX, which the server cannot ask a running BaseX for. It is determined in
+this order:
+
+1. The setting `basex.repository` (VS Code), or else the environment variable `BASEX_REPOPATH` of the server (for other
+   clients, e.g. set before starting Eclipse). If given, it is the only repository; a relative path is taken from the
+   folder of the document.
+2. The repository of the BaseX home, as BaseX finds it: the nearest folder with a `.basexhome` or `.basex` file above the
+   document (BaseX looks from its working directory), or else `~/basex` if that exists. The repository is the option
+   `REPOPATH` in the file `.basex` of that home, or else its folder `repo`. A relative `REPOPATH` is not used: BaseX takes
+   it from its own working directory, which the server does not know, so the warning below says so, and the repository
+   has to be configured. Options set when starting BaseX, such as `-Dorg.basex.path` or `-Dorg.basex.REPOPATH`, are not
+   visible either.
+3. As a fallback that BaseX itself does not know: the nearest folder `repo` next to the document or above it.
+
+The modules are looked for in these repositories in this order, and the first one that has the module is used. If none
+has it, this is only a warning (`XQST0059`, "Module not found") that lists the folders searched, because the module may
+be in a package of the repository, on the Java class path, or in a repository that the server does not know. Diagnostics
+are refreshed when a document or the setting changes, not when a module file appears.
 
 The server has been tried in VS Code and Eclipse. As an untested starting point, Neovim 0.11 or later:
 
 ```lua
-vim.filetype.add({ extension = { xq = 'xquery', xqy = 'xquery', xql = 'xquery', xqm = 'xquery',
-                                 xquery = 'xquery', xqu = 'xquery', xqws = 'xquery' } })
+vim.filetype.add({ extension = { xq = 'xquery', xqm = 'xquery', xqy = 'xquery', xql = 'xquery',
+                                 xqu = 'xquery', xquery = 'xquery', xpath = 'xquery' } })
 vim.lsp.config('basex', { cmd = { 'node', '/path/to/out/server.js', '--stdio' }, filetypes = { 'xquery' } })
 vim.lsp.enable('basex')
 ```

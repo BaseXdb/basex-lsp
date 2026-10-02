@@ -8,8 +8,12 @@ import { pathToFileURL } from 'node:url';
 import { tokenTypes } from '../src/tokenizer.ts';
 
 /** Minimal JSON-RPC client over stdio, talking to the bundled server (run `npm run build` first). */
-function start() {
-  const p = spawn(process.execPath, ['out/server.js', '--stdio']);
+const emptyHome = mkdtempSync(join(tmpdir(), 'basex-lsp-home-'));   // so that the server does not see a real ~/basex
+test.after(() => rmSync(emptyHome, { recursive: true, force: true }));
+
+/** Starts the server; `settings` is what it gets when it asks for the configuration. */
+function start(options: { settings?: object; env?: Record<string, string> } = {}) {
+  const p = spawn(process.execPath, ['out/server.js', '--stdio'], { env: { ...process.env, HOME: emptyHome, USERPROFILE: emptyHome, ...options.env } });
   const pending = new Map<number, (result: any) => void>();
   const notifications: { method: string; params: any }[] = [];
   const waiting: (() => void)[] = [];
@@ -23,7 +27,8 @@ function start() {
       if (buf.length < sep + 4 + len) return;
       const msg = JSON.parse(buf.subarray(sep + 4, sep + 4 + len).toString());
       buf = buf.subarray(sep + 4 + len);
-      if (msg.id !== undefined) pending.get(msg.id)?.(msg.result);
+      if (msg.method === undefined) pending.get(msg.id)?.(msg.result);
+      else if (msg.id !== undefined) send({ id: msg.id, result: msg.method === 'workspace/configuration' ? [options.settings ?? {}] : null });   // a request of the server
       else { notifications.push(msg); waiting.splice(0).forEach(w => w()); }
     }
   });
@@ -194,6 +199,93 @@ test('Go to Definition finds names in modules imported with a location hint, usi
     assert.deepEqual(await at(9), { uri: module, range: range(2, 17, 26) });
   } finally {
     s.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imports without location hints use the repo folder: diagnostics, links, and Go to Definition', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const s = start();
+  try {
+    mkdirSync(join(dir, 'repo', 'urn'), { recursive: true });
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'repo', 'urn', 'm.xqm'), 'module namespace mod = "urn:m";\ndeclare function mod:f() { 1 };\n');
+    const uri = pathToFileURL(join(dir, 'src', 'main.xq')).href, module = pathToFileURL(join(dir, 'repo', 'urn', 'm.xqm')).href;
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const text = 'import module namespace x = "urn:m";\nimport module namespace y = "urn:gone";\nimport module namespace z = "urn:z" at "gone.xqm";\nx:f()';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+
+    const { diagnostics } = await s.notification('textDocument/publishDiagnostics');
+    assert.deepEqual(diagnostics.map((d: any) => [d.code, d.severity, d.message, d.range.start.line]),
+      [['XQST0059', 2, `Module not found: urn:gone (searched: ${join(dir, 'repo')}).`, 1], ['XQST0059', 1, 'Cannot retrieve module: gone.xqm.', 2]]);   // warning, error
+
+    const textDocument = { uri }, from = text.indexOf('urn:m');
+    const links = await s.request('textDocument/documentLink', { textDocument });
+    assert.deepEqual(links.map((l: any) => [l.target, l.range.start.line, l.range.start.character]), [[module, 0, from]]);
+    const zero = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    assert.deepEqual(await s.request('textDocument/definition', { textDocument, position: { line: 0, character: from + 2 } }), { uri: module, range: zero });
+    const call = await s.request('textDocument/definition', { textDocument, position: { line: 3, character: 1 } });   // on x:f()
+    assert.deepEqual(call, { uri: module, range: { start: { line: 1, character: 17 }, end: { line: 1, character: 22 } } });
+  } finally {
+    s.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The next diagnostics of the server that satisfy the predicate; it may publish the same document several times. */
+async function diagnosticsWhere(s: ReturnType<typeof start>, predicate: (p: any) => boolean) {
+  for (let i = 0; i < 5; i++) {
+    const published = await s.notification('textDocument/publishDiagnostics');
+    if (predicate(published)) return published;
+  }
+  throw new Error('no such diagnostics');
+}
+
+test('the repository can be configured: by the client setting, which is read again when it changes, or by BASEX_REPOPATH', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  try {
+    mkdirSync(join(dir, 'configured', 'urn'), { recursive: true });
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'configured', 'urn', 'm.xqm'), 'module namespace mod = "urn:m";\ndeclare function mod:f() { 1 };\n');
+    const uri = pathToFileURL(join(dir, 'src', 'main.xq')).href, module = pathToFileURL(join(dir, 'configured', 'urn', 'm.xqm')).href;
+    const text = 'import module namespace x = "urn:m";\nx:f()';
+    const open = (s: ReturnType<typeof start>) =>
+      s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    const definition = (s: ReturnType<typeof start>) =>
+      s.request('textDocument/definition', { textDocument: { uri }, position: { line: 1, character: 1 } });
+
+    // by the setting of the client, which is asked for it
+    const settings: { repository?: string } = {};
+    const s = start({ settings });
+    try {
+      await s.request('initialize', { processId: null, rootUri: null, capabilities: { workspace: { configuration: true } } });
+      s.send({ method: 'initialized', params: {} });
+      open(s);
+      const missing = await diagnosticsWhere(s, p => p.diagnostics.length === 1);
+      assert.equal(missing.diagnostics[0].message, 'Module not found: urn:m (no repository found, see the setting basex.repository).');
+      assert.equal(await definition(s), null);
+
+      settings.repository = join(dir, 'configured');
+      s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+      await diagnosticsWhere(s, p => p.diagnostics.length === 0);   // validated again with the new setting
+      assert.deepEqual(await definition(s), { uri: module, range: { start: { line: 1, character: 17 }, end: { line: 1, character: 22 } } });
+    } finally {
+      s.stop();
+    }
+
+    // by the environment, for clients that have no settings
+    const e = start({ env: { BASEX_REPOPATH: join(dir, 'configured') } });
+    try {
+      await e.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+      e.send({ method: 'initialized', params: {} });
+      open(e);
+      await diagnosticsWhere(e, p => p.diagnostics.length === 0);
+      assert.equal((await definition(e)).uri, module);
+    } finally {
+      e.stop();
+    }
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

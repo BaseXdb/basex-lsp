@@ -72,6 +72,9 @@ export interface Literal { begin: number; end: number; text: string }
 /** A location hint of `import module ... at "hint"`, with the namespace URI of that import. */
 export interface Hint extends Literal { namespace: string }
 
+/** A module import: the extent and value of its namespace URI, and its location hints. */
+export interface Import { namespace: Literal; hints: Hint[] }
+
 /** The extent of something foldable, as offsets. */
 export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
 
@@ -159,8 +162,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly occurrences: Occurrence[] = [];
   /** The default namespaces for functions, and for elements and types, as declared in the prolog. */
   readonly defaults: { function?: string; element?: string } = {};
-  /** The location hints of the module imports. */
-  readonly hints: Hint[] = [];
+  /** The module imports. */
+  readonly imports: Import[] = [];
   /** The base URI declared in the prolog, if any. */
   baseUri: string | undefined;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
@@ -309,12 +312,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       }
       case 'FunctionBody': this.body = { begin, end }; break;
       case 'ModuleImport': {   // import module [namespace p =] "uri" [at "hint" (, "hint")*]: the first string is the namespace
-        let namespace: string | undefined;
+        let imported: Import | undefined;
         for (let i = entry.first; i <= entry.last; i++) {
           if (tokens[i].type !== 'string') continue;
           const literal = this.literal(tokens[i]);
-          if (namespace === undefined) namespace = literal.text;
-          else this.hints.push({ ...literal, namespace });
+          if (imported) imported.hints.push({ ...literal, namespace: imported.namespace.text });
+          else this.imports.push(imported = { namespace: literal, hints: [] });
         }
         break;
       }

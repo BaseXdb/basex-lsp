@@ -15,13 +15,16 @@ run `npm install` and `npm run package:eclipse`. The result is
 `dist/org.basex.lsp.eclipse_<version>.jar`, where a snapshot version carries the build time
 as its last part (`0.1.0.202610020950`; set `BUILD_QUALIFIER` to fix it) and a release has none.
 
-Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin from there, and restart Eclipse. Open `.xq`, `.xqy`,
-`.xql`, `.xqm`, `.xquery`, `.xqu`, or `.xqws` files with Generic Editor. No workspace
+Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin from there, and restart Eclipse. Open `.xq`, `.xqm`,
+`.xqy`, `.xql`, `.xqu`, `.xquery`, or `.xpath` files with Generic Editor. No workspace
 LSP launch association or grammar configuration is needed.
 
 Node must be available on Eclipse's `PATH`. On macOS and Linux, Eclipse started from
 an application launcher may not inherit a shell's Node configuration. In that case,
 set `BASEX_LSP_NODE` to the full Node executable path before starting Eclipse.
+
+The repository of BaseX, in which modules without a location hint are looked up, is found as described in the main
+README. To configure it, set `BASEX_REPOPATH` to its path before starting Eclipse; the VS Code setting does not exist here.
 
 To uninstall, close Eclipse, remove this plugin jar from `dropins`, and restart.
 The packaging script creates a single jar; a p2 update site and bundled Node runtime
