@@ -1,6 +1,8 @@
+<img src="media/basex.svg" alt="BaseX" width="96" align="right">
+
 # basex-lsp
 
-An XQuery language server (TypeScript, LSP) plus a thin VS Code extension around it.
+An XQuery language server (TypeScript, LSP) with VS Code and Eclipse integrations.
 
 **Colouring is server-driven only.** All colouring comes from LSP semantic tokens (`textDocument/semanticTokens/full`), using standard token types
 only, so any LSP client can use the server.
@@ -26,7 +28,8 @@ parser is restarted at the error position (or behind the offending token), so th
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
 | `grammar/` | the EBNF grammar, copied from the REx repository |
 | `src/client.ts` | VS Code client, launches the server |
-| `language-configuration.json` | comments, brackets, auto-closing (VS Code) |
+| `eclipse/` | Eclipse plugin: file type, empty TM4E grammar, and LSP4E launcher |
+| `language-configuration.json` | comments, brackets, auto-closing (VS Code and Eclipse) |
 | `syntaxes/` | the tiny string/comment grammar described above |
 
 ## Commands
@@ -36,8 +39,9 @@ npm install
 npm run build        # bundle client and server into out/
 npm run typecheck
 npm test             # build + tokenizer and LSP lifecycle tests
-npm run package      # typecheck + build + .vsix
+npm run package      # typecheck + build + dist/basex-lsp-<version>.vsix
 npm run install:code # package, then install the .vsix into VS Code (default profile)
+npm run package:eclipse # typecheck + build + Eclipse plugin jar (requires ECLIPSE_HOME and JDK)
 npm run grammar:update    # fetch the grammar from the REx repository, then regenerate the parser
 npm run grammar:generate  # regenerate src/parser/XQuery.ts only
 ```
@@ -46,8 +50,49 @@ npm run grammar:generate  # regenerate src/parser/XQuery.ts only
   building, testing and packaging do not need it. `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript`;
   the output is used as generated.
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens.
-- **Install:** `code --install-extension basex-lsp-0.0.1.vsix --force`, then reload the window.
-- **Other editors:** run `node out/server.js --stdio` and map the XQuery extensions to it.
-  Colours come from the editor's theme for `keyword` / `string`.
+- **Install:** `code --install-extension dist/basex-lsp-<version>.vsix --force`, then reload the window.
+- **Versions:** `package.json` holds the version, `x.y.z-SNAPSHOT` during development and `x.y.z` for a release (drop
+  the suffix, then tag). The `.vsix` carries it as it is. The Eclipse plugin maps it as Tycho does: its manifest has
+  `x.y.z.qualifier`, and a snapshot gets the UTC build time as qualifier (`0.1.0.202610020950`), or `$BUILD_QUALIFIER`
+  if set, a release has none. A new version in `package.json` also needs the new base in `eclipse/META-INF/MANIFEST.MF`.
+  The VS Code Marketplace does not accept `-SNAPSHOT`; publishing pre-releases there would need plain `x.y.z` numbers.
+- **Other editors:** see below.
 
 On Windows PowerShell with script execution disabled, use `npm.cmd` or another shell.
+
+## Using the server in other editors
+
+The server is plain LSP over stdio. `out/server.js` is one self-contained bundle: it needs Node 20 or later, and
+nothing else. Build it with `npm run build`, or take it from the installed VS Code extension
+(`~/.vscode/extensions/basex.basex-lsp-<version>/out/server.js`). Start it as
+
+```
+node /path/to/out/server.js --stdio
+```
+
+(`--node-ipc`, `--socket=<port>` and `--pipe=<name>` work as well.) A client has to provide:
+
+- **Files:** the extensions `.xq .xqy .xql .xqm .xquery .xqu .xqws`, with the language id `xquery`.
+- **Semantic tokens:** the server offers `textDocument/semanticTokens/full`, with the standard token types `keyword`,
+  `string`, `number`, `operator`, `comment`, `regexp`, `decorator`, `variable`, `function`, `method`, `parameter`,
+  `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
+  There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
+
+What the server provides: semantic tokens, syntax error diagnostics (code `XPST0003`), document symbols, folding
+ranges, go to definition and find references (all within one file), with full document sync.
+
+The server has been tried in VS Code and Eclipse. As an untested starting point, Neovim 0.11 or later:
+
+```lua
+vim.filetype.add({ extension = { xq = 'xquery', xqy = 'xquery', xql = 'xquery', xqm = 'xquery',
+                                 xquery = 'xquery', xqu = 'xquery', xqws = 'xquery' } })
+vim.lsp.config('basex', { cmd = { 'node', '/path/to/out/server.js', '--stdio' }, filetypes = { 'xquery' } })
+vim.lsp.enable('basex')
+```
+
+Other clients that can run a stdio server (Emacs eglot, Sublime LSP, IntelliJ with LSP4IJ) should
+work with the same command and file association. Check whether they support semantic tokens and folding ranges.
+
+## Eclipse
+
+Run `npm run package:eclipse` to build the Eclipse plugin jar. See [eclipse/README.md](eclipse/README.md) for requirements and installation.

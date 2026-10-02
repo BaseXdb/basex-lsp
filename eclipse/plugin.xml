@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.0"?>
+<plugin>
+  <extension point="org.eclipse.core.contenttype.contentTypes">
+    <content-type id="org.basex.lsp.eclipse.xquery" name="XQuery" base-type="org.eclipse.core.runtime.text"
+                  file-extensions="xq,xqy,xql,xqm,xquery,xqu,xqws"/>
+  </extension>
+  <extension point="org.eclipse.ui.editors">
+    <editorContentTypeBinding contentTypeId="org.basex.lsp.eclipse.xquery"
+                              editorId="org.eclipse.ui.genericeditor.GenericEditor"/>
+  </extension>
+  <extension point="org.eclipse.tm4e.registry.grammars">
+    <grammar scopeName="source.basex-lsp-xquery" path="syntaxes/xquery.tmLanguage.json"/>
+    <scopeNameContentTypeBinding scopeName="source.basex-lsp-xquery"
+                                     contentTypeId="org.basex.lsp.eclipse.xquery"/>
+  </extension>
+  <extension point="org.eclipse.tm4e.languageconfiguration.languageConfigurations">
+    <languageConfiguration path="language-configuration.json"
+                           contentTypeId="org.basex.lsp.eclipse.xquery"/>
+  </extension>
+  <extension point="org.eclipse.lsp4e.languageServer">
+    <server id="org.basex.lsp.eclipse.server" label="BaseX XQuery"
+            class="org.basex.lsp.eclipse.BaseXLanguageServer"/>
+    <contentTypeMapping id="org.basex.lsp.eclipse.server"
+                        contentType="org.basex.lsp.eclipse.xquery" languageId="xquery"/>
+  </extension>
+</plugin>

@@ -1,0 +1,10 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: BaseX XQuery Language Support
+Bundle-Vendor: BaseX Team
+Bundle-SymbolicName: org.basex.lsp.eclipse;singleton:=true
+Bundle-Version: 0.1.0.qualifier
+Bundle-RequiredExecutionEnvironment: JavaSE-17
+Require-Bundle: org.eclipse.lsp4e;bundle-version="[0.19.0,1.0.0)",org.eclipse.tm4e.registry;bundle-version="[0.17.0,1.0.0)",org.eclipse.tm4e.ui;bundle-version="[0.17.0,1.0.0)",org.eclipse.tm4e.languageconfiguration;bundle-version="[0.17.0,1.0.0)",org.eclipse.core.runtime,org.eclipse.ui.genericeditor
+Bundle-ActivationPolicy: lazy
+

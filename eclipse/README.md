@@ -1,0 +1,28 @@
+# Eclipse target
+
+The plugin registers XQuery files with Eclipse Generic Editor and starts the bundled
+language server through LSP4E. An empty TM4E grammar provides theme mapping for
+semantic tokens; all syntax coloring comes from the server. The plugin also uses the
+shared `language-configuration.json` for comments, brackets, and auto-closing pairs.
+
+## Build and install
+
+Building requires Node.js 20 or later, JDK 17 or later, and an Eclipse installation
+with LSP4E and TM4E. Set `ECLIPSE_HOME` to that installation directory. For example,
+use `$env:ECLIPSE_HOME = 'C:\Eclipse'` in PowerShell or
+`export ECLIPSE_HOME=/path/to/eclipse` in a POSIX shell. From the repository root,
+run `npm install` and `npm run package:eclipse`. The result is
+`dist/org.basex.lsp.eclipse_<version>.jar`, where a snapshot version carries the build time
+as its last part (`0.1.0.202610020950`; set `BUILD_QUALIFIER` to fix it) and a release has none.
+
+Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin from there, and restart Eclipse. Open `.xq`, `.xqy`,
+`.xql`, `.xqm`, `.xquery`, `.xqu`, or `.xqws` files with Generic Editor. No workspace
+LSP launch association or grammar configuration is needed.
+
+Node must be available on Eclipse's `PATH`. On macOS and Linux, Eclipse started from
+an application launcher may not inherit a shell's Node configuration. In that case,
+set `BASEX_LSP_NODE` to the full Node executable path before starting Eclipse.
+
+To uninstall, close Eclipse, remove this plugin jar from `dropins`, and restart.
+The packaging script creates a single jar; a p2 update site and bundled Node runtime
+are not included.

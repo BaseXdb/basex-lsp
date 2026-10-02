@@ -1,0 +1,5 @@
+{
+  "name": "XQuery semantic-token bridge",
+  "scopeName": "source.basex-lsp-xquery",
+  "patterns": []
+}

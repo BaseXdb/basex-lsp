@@ -2,15 +2,25 @@
   "name": "basex-lsp",
   "displayName": "BaseX",
   "description": "BaseX XQuery language support",
-  "version": "0.0.1",
+  "version": "0.1.0-SNAPSHOT",
   "publisher": "basex",
   "icon": "media/basex.png",
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
-    "url": "https://github.com/GuntherRademacher/basex-lsp"
+    "url": "https://git.basex.io/basex-gmbh/basex-lsp"
   },
   "private": true,
+  "files": [
+    "out/client.js",
+    "out/server.js",
+    "language-configuration.json",
+    "syntaxes/xquery.tmLanguage.json",
+    "media/basex.png",
+    "LICENSE",
+    "package.json",
+    "dist/README.vsix.md"
+  ],
   "engines": {
     "vscode": "^1.91.0"
   },
@@ -58,7 +68,8 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "package": "npm run typecheck && npm run build && vsce package",
+    "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
+    "package:eclipse": "npm run typecheck && npm run build && node scripts/package-eclipse.mjs",
     "install:code": "npm run package && node scripts/install.mjs",
     "test": "node esbuild.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test test/*.test.mts",
     "grammar:update": "node scripts/grammar.mjs update",
