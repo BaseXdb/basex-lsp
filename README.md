@@ -2,88 +2,40 @@
 
 # basex-lsp
 
-An XQuery language server (TypeScript, LSP) with VS Code and Eclipse integrations.
+XQuery language support for **VS Code** and **Eclipse**, from one language server (LSP) that reads the XQuery 4.0
+grammar of BaseX, including its extensions: full text, update, and the BaseX syntax. *Pre-release (0.1.0-SNAPSHOT).*
 
-**Colouring is server-driven only.** All colouring comes from LSP semantic tokens (`textDocument/semanticTokens/full`), using standard token types
-only, so any LSP client can use the server.
+## What it does
 
-`syntaxes/xquery.tmLanguage.json` is a deliberately tiny TextMate grammar for VS Code that colours nothing: it only marks
-strings, comments and `Q{...}` literals, through `meta.*` scopes that themes ignore, so that bracket matching and
-auto-closing skip them. Without it, VS Code counts brackets inside strings and comments. Its known weak spot is XML
-content: an apostrophe in element text (`<p>it's</p>`) starts a "string" up to the next apostrophe, which affects
-only bracket matching, not colours.
+- **Syntax highlighting** from the parser itself, not from regular expressions: keywords used as names (`<return/>`,
+  `$for`) are names, and functions, variables, types, namespaces and attributes are told apart.
+- **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
+- **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
+- **Folding** of blocks, direct elements, comments and multi-line strings.
+- **Go to definition** and **find references** for variables, functions (by name and number of arguments, with
+  default parameters and the arrow operator) and types, within a file; go to definition also reaches into the modules
+  that a file imports.
+- **Module imports**: `import module ... at "file.xqm"` is a link, and a module that cannot be found is reported
+  (`XQST0059`). See [Modules and the repository](#modules-and-the-repository).
 
-The tokens come from a REx-generated GLALR parser for the BaseX XQuery 4.0 grammar. `src/classify.ts` turns its
-bottom-up events into token types: terminals give keywords, operators, literals; the completion of nonterminals such
-as `QName`, `VarRef` or `FunctionCall` turns names (including keywords used as names) into variables, functions, types,
-... Comments are not reported by the parser and are recovered from the gaps between tokens. After a syntax error the
-parser is restarted at the error position (or behind the offending token), so the rest of the file stays highlighted.
+## Installation
 
-| File | Role |
+**VS Code** (1.91 or later): take `basex-lsp-<version>.vsix` from the artifacts of the build pipeline of this
+repository, then in the Extensions view choose *...* → *Install from VSIX...*, or run
+`code --install-extension basex-lsp-<version>.vsix`. Reload the window.
+
+**Eclipse**: copy the plugin jar into the `dropins` folder. It needs LSP4E and TM4E, and Node.js 20 or later. See
+[eclipse/README.md](eclipse/README.md).
+
+**Other editors**: see [below](#using-the-server-in-other-editors).
+
+## Settings
+
+| Setting | Meaning |
 | --- | --- |
-| `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references, document links |
-| `src/navigate.ts` | resolves uses of variables, functions and types to their declarations within a module, by namespace URI and local name |
-| `src/modules.ts` | finds the files of module imports (location hints relative to the document or `declare base-uri`, or the repo), and reports imports without a module |
-| `src/imports.ts` | finds the declaration of a name in the modules of its imports |
-| `src/repository.ts` | the repositories of BaseX (setting, `.basex`, nearest `repo`), its rule for the file of a namespace, and the modules BaseX provides |
-| `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
-| `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
-| `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
-| `grammar/` | the EBNF grammar, copied from the REx repository |
-| `src/client.ts` | VS Code client, launches the server |
-| `eclipse/` | Eclipse plugin: file type, empty TM4E grammar, and LSP4E launcher |
-| `language-configuration.json` | comments, brackets, auto-closing (VS Code and Eclipse) |
-| `syntaxes/` | the tiny string/comment grammar described above |
+| `basex.repository` (VS Code) | The repository of BaseX, in which modules without a location hint are looked up. Eclipse and other clients use the environment variable `BASEX_REPOPATH` instead. Empty by default: see below. |
 
-## Commands
-
-```
-npm install
-npm run build        # bundle client and server into out/
-npm run typecheck
-npm test             # build + tokenizer and LSP lifecycle tests
-npm run package      # typecheck + build + dist/basex-lsp-<version>.vsix
-npm run install:code # package, then install the .vsix into VS Code (default profile)
-npm run package:eclipse # typecheck + build + Eclipse plugin jar (requires ECLIPSE_HOME and JDK)
-npm run grammar:update    # fetch the grammar from the REx repository, then regenerate the parser
-npm run grammar:generate  # regenerate src/parser/XQuery.ts only
-```
-
-- **Parser generation** needs REx (`rex` on the PATH, or set `REX`). The generated parser is committed, so
-  building, testing and packaging do not need it. `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript`;
-  the output is used as generated.
-- **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens.
-- **Install:** `code --install-extension dist/basex-lsp-<version>.vsix --force`, then reload the window.
-- **Versions:** `package.json` holds the version, `x.y.z-SNAPSHOT` during development and `x.y.z` for a release (drop
-  the suffix, then tag). The `.vsix` carries it as it is. The Eclipse plugin maps it as Tycho does: its manifest has
-  `x.y.z.qualifier`, and a snapshot gets the UTC build time as qualifier (`0.1.0.202610020950`), or `$BUILD_QUALIFIER`
-  if set, a release has none. A new version in `package.json` also needs the new base in `eclipse/META-INF/MANIFEST.MF`.
-  The VS Code Marketplace does not accept `-SNAPSHOT`; publishing pre-releases there would need plain `x.y.z` numbers.
-- **Other editors:** see below.
-
-On Windows PowerShell with script execution disabled, use `npm.cmd` or another shell.
-
-## Using the server in other editors
-
-The server is plain LSP over stdio. `out/server.js` is one self-contained bundle: it needs Node 20 or later, and
-nothing else. Build it with `npm run build`, or take it from the installed VS Code extension
-(`~/.vscode/extensions/basex.basex-lsp-<version>/out/server.js`). Start it as
-
-```
-node /path/to/out/server.js --stdio
-```
-
-(`--node-ipc`, `--socket=<port>` and `--pipe=<name>` work as well.) A client has to provide:
-
-- **Files:** the extensions `.xq .xqm .xqy .xql .xqu .xquery .xpath`, which are those of BaseX, with the language id `xquery`.
-- **Semantic tokens:** the server offers `textDocument/semanticTokens/full`, with the standard token types `keyword`,
-  `string`, `number`, `operator`, `comment`, `regexp`, `decorator`, `variable`, `function`, `method`, `parameter`,
-  `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
-  There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
-
-What the server provides: semantic tokens, syntax error diagnostics (code `XPST0003`), document symbols, folding
-ranges, go to definition and find references, document links, and diagnostics for module imports that cannot be
-resolved, with full document sync.
+## Modules and the repository
 
 Module imports are followed as far as BaseX does it for local files. With location hints (`import module ... at
 "file.xqm"`), a hint is a link and go to definition opens its module; a hint that is not an existing local file is an
@@ -113,7 +65,43 @@ has it, this is only a warning (`XQST0059`, "Module not found") that lists the f
 be in a package of the repository, on the Java class path, or in a repository that the server does not know. Diagnostics
 are refreshed when a document or the setting changes, not when a module file appears.
 
-The server has been tried in VS Code and Eclipse. As an untested starting point, Neovim 0.11 or later:
+## Known limits
+
+- **Ambiguities of the grammar** are shown as a hint ("Ambiguous in the grammar"), not as an error. The grammar cannot
+  tell some valid constructs from others, for example `element div { 1 }` when the name is also an operator keyword
+  (`div`, `eq`, `and`, ...). The text is valid, but the highlighting and the outline after it may be incomplete until
+  the next point where a new start is possible. This is being worked on in the grammar.
+- Only **local files** are followed; `http:` hints, EXPath packages and Java modules are not.
+- **Find references** stays within one file; there is no rename yet.
+- **Bracket matching** in VS Code uses a deliberately minimal grammar that only knows strings and comments. An apostrophe
+  in the text of a direct element (`<p>it's</p>`) confuses the matching of brackets, not the colours.
+- Errors after the first one are shown only after a few lines were read again successfully, so one mistake does not
+  produce a cascade of messages.
+
+The server reads only the files that belong to the document and its imports. It makes no network connections and sends
+no telemetry.
+
+## Using the server in other editors
+
+The server is plain LSP over stdio. `out/server.js` is one self-contained bundle: it needs Node 20 or later, and
+nothing else. Take it from the installed VS Code extension (`~/.vscode/extensions/basex.basex-lsp-<version>/out/server.js`)
+or build it as described in [DEVELOPMENT.md](DEVELOPMENT.md). Start it as
+
+```
+node /path/to/out/server.js --stdio
+```
+
+(`--node-ipc`, `--socket=<port>` and `--pipe=<name>` work as well.) A client has to provide:
+
+- **Files:** the extensions `.xq .xqm .xqy .xql .xqu .xquery .xpath`, which are those of BaseX, with the language id `xquery`.
+- **Semantic tokens:** the server offers `textDocument/semanticTokens/full`, with the standard token types `keyword`,
+  `string`, `number`, `operator`, `comment`, `regexp`, `decorator`, `variable`, `function`, `method`, `parameter`,
+  `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
+  There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
+
+It provides semantic tokens, diagnostics, document symbols, folding ranges, go to definition, find references and
+document links, with full document sync. The server has been tried in VS Code and Eclipse. As an untested starting
+point, Neovim 0.11 or later:
 
 ```lua
 vim.filetype.add({ extension = { xq = 'xquery', xqm = 'xquery', xqy = 'xquery', xql = 'xquery',
@@ -125,6 +113,12 @@ vim.lsp.enable('basex')
 Other clients that can run a stdio server (Emacs eglot, Sublime LSP, IntelliJ with LSP4IJ) should
 work with the same command and file association. Check whether they support semantic tokens and folding ranges.
 
-## Eclipse
+## Feedback and development
 
-Run `npm run package:eclipse` to build the Eclipse plugin jar. See [eclipse/README.md](eclipse/README.md) for requirements and installation.
+Questions, problems and ideas: the issues of the repository at <https://git.basex.io/basex-gmbh/basex-lsp>. How the
+project is built, tested and structured: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## License
+
+BSD 3-Clause License, see [LICENSE](LICENSE). The parser is generated by REx, and code fragments that originate from REx
+are under the Apache License 2.0; the bundles include MIT licensed libraries. See [LICENSES](LICENSES).

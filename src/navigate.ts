@@ -1,4 +1,4 @@
-import type { Declaration, Occurrence } from './classify.ts';
+import type { Declaration, Names, Occurrence } from './model.ts';
 
 const FN = 'http://www.w3.org/2005/xpath-functions';
 
@@ -9,14 +9,6 @@ const PREDEFINED: [string, string][] = [
   ['map', 'http://www.w3.org/2005/xpath-functions/map'], ['array', 'http://www.w3.org/2005/xpath-functions/array'],
   ['err', 'http://www.w3.org/2005/xqt-errors'],
 ];
-
-/** How the names of a module are expanded into namespace URI and local name. */
-export interface Names {
-  /** The namespace URI of the name of an occurrence, if it has one. */
-  namespace(o: Occurrence): string | undefined;
-  /** The identity of the name of an occurrence: its kind, namespace URI and local name. */
-  key(o: Occurrence): string;
-}
 
 /**
  * Expands names with the prefixes declared in the module, and `defaults`, the default namespaces for unprefixed function

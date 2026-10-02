@@ -3,7 +3,8 @@ import {
   SemanticTokensBuilder, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze, tokenTypes, type Analysis, type Declaration, type Import, type Literal, type Occurrence } from './tokenizer.ts';
+import { analyze } from './analysis.ts';
+import { tokenTypes, type Analysis, type Declaration, type Import, type Literal, type Occurrence } from './model.ts';
 import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
@@ -178,8 +179,9 @@ function validate(document: TextDocument) {
       ...analysis.errors.map(e => ({
         range: rangeOf(document, e.begin, e.end),
         message: e.message,
-        severity: DiagnosticSeverity.Error,
-        code: 'XPST0003',   // static error: syntax error
+        // an ambiguity is a limitation of the grammar, and no reason to call the text wrong
+        severity: e.ambiguous ? DiagnosticSeverity.Hint : DiagnosticSeverity.Error,
+        code: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // static error: syntax error
         source: 'xquery',
       })),
       ...moduleProblems(analysis.imports, document.uri, analysis.baseUri, repository).map(p => ({

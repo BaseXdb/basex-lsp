@@ -1,0 +1,36 @@
+# Tests basex-lsp and builds the VS Code package. The Eclipse plugin needs an Eclipse installation: it is built by hand
+# (see DEVELOPMENT.md).
+
+default:
+  image: node:22   # the tests need Node 22.7 or later
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm/
+
+stages:
+  - test
+  - package
+
+variables:
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+
+test:
+  stage: test
+  script:
+    - npm ci
+    - npm run typecheck
+    - npm test
+
+package:
+  stage: package
+  script:
+    - npm ci
+    - npm run package
+  artifacts:
+    name: "basex-lsp-vsix-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/*.vsix
+    expire_in: 30 days

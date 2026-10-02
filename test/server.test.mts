@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { tokenTypes } from '../src/tokenizer.ts';
+import { tokenTypes } from '../src/model.ts';
 
 /** Minimal JSON-RPC client over stdio, talking to the bundled server (run `npm run build` first). */
 const emptyHome = mkdtempSync(join(tmpdir(), 'basex-lsp-home-'));   // so that the server does not see a real ~/basex
@@ -287,5 +287,22 @@ test('the repository can be configured: by the client setting, which is read aga
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an ambiguity of the grammar is shown as a hint, and a syntax error as an error', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///h.xq';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'element div { 1 }' } } });
+    const hint = await s.notification('textDocument/publishDiagnostics');
+    assert.deepEqual(hint.diagnostics.map((d: any) => [d.severity, d.code]), [[4, 'ambiguous-input']]);   // DiagnosticSeverity.Hint
+    s.send({ method: 'textDocument/didChange', params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: '1 2' }] } });
+    const error = await s.notification('textDocument/publishDiagnostics');
+    assert.deepEqual(error.diagnostics.map((d: any) => [d.severity, d.code]), [[1, 'XPST0003']]);
+  } finally {
+    s.stop();
   }
 });

@@ -7,7 +7,7 @@ shared `language-configuration.json` for comments, brackets, and auto-closing pa
 
 ## Build and install
 
-Building requires Node.js 20 or later, JDK 17 or later, and an Eclipse installation
+Building requires Node.js 22.7 or later (as for the rest of the project, see `DEVELOPMENT.md`), JDK 17 or later, and an Eclipse installation
 with LSP4E and TM4E. Set `ECLIPSE_HOME` to that installation directory. For example,
 use `$env:ECLIPSE_HOME = 'C:\Eclipse'` in PowerShell or
 `export ECLIPSE_HOME=/path/to/eclipse` in a POSIX shell. From the repository root,
@@ -19,7 +19,7 @@ Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin 
 `.xqy`, `.xql`, `.xqu`, `.xquery`, or `.xpath` files with Generic Editor. No workspace
 LSP launch association or grammar configuration is needed.
 
-Node must be available on Eclipse's `PATH`. On macOS and Linux, Eclipse started from
+To run the plugin, Node.js 20 or later must be available on Eclipse's `PATH`. On macOS and Linux, Eclipse started from
 an application launcher may not inherit a shell's Node configuration. In that case,
 set `BASEX_LSP_NODE` to the full Node executable path before starting Eclipse.
 

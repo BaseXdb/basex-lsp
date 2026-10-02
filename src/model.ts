@@ -1,0 +1,65 @@
+/**
+ * The data that the analysis of a module produces and the features of the server use. Positions are offsets into the
+ * text, except where lines and columns are said.
+ */
+
+/** Standard LSP semantic token types only, so any client can map them. */
+export const tokenTypes = [
+  'keyword', 'string', 'number', 'operator', 'comment', 'regexp', 'decorator',
+  'variable', 'function', 'method', 'parameter', 'namespace', 'type', 'class', 'property', 'enumMember',
+] as const;
+export type TokenType = (typeof tokenTypes)[number];
+
+/** A token of one line, for the semantic tokens of LSP. */
+export interface Token { line: number; start: number; length: number; type: TokenType }
+
+/** A syntax error. An `ambiguous` one is not the fault of the text: the grammar allows two readings of it. */
+export interface ParseError { begin: number; end: number; message: string; ambiguous?: boolean }
+
+/** Lines `startLine..endLine` can be folded; the first line stays visible. */
+export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }
+
+/** The extent of something foldable. */
+export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
+
+/** A literal's extent within the quotes, and its value. */
+export interface Literal { begin: number; end: number; text: string }
+
+/** A location hint of `import module ... at "hint"`, with the namespace URI of that import. */
+export interface Hint extends Literal { namespace: string }
+
+/** A module import: the extent and value of its namespace URI, and its location hints. */
+export interface Import { namespace: Literal; hints: Hint[] }
+
+export type DeclarationKind = 'function' | 'variable' | 'namespace' | 'module' | 'option' | 'type';
+
+/** A declaration of the prolog, for the outline: the whole declaration, and the name within it. */
+export interface Declaration {
+  kind: DeclarationKind; name: string; detail?: string;
+  begin: number; end: number; nameBegin: number; nameEnd: number;
+}
+
+/** A use or declaration of a variable, function or type, as the name's extent; `target` is the index of its declaration. */
+export interface Occurrence {
+  kind: 'variable' | 'function' | 'type'; name: string; begin: number; end: number; declaration: boolean;
+  target: number;
+  arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
+  scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
+}
+
+/** How the names of a module are expanded into namespace URI and local name. */
+export interface Names {
+  /** The namespace URI of the name of an occurrence, if it has one. */
+  namespace(o: Occurrence): string | undefined;
+  /** The identity of the name of an occurrence: its kind, namespace URI and local name. */
+  key(o: Occurrence): string;
+}
+
+/** The analysis of a module. */
+export interface Analysis {
+  tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
+  occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
+  imports: Import[];           // the module imports
+  names: Names;                // how the names of the module are expanded
+  baseUri?: string;            // the base URI declared in the prolog
+}

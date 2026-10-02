@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, tokenize } from '../src/tokenizer.ts';
+import { analyze, tokenize } from '../src/analysis.ts';
 
 /** "type:text" for each token, with the text taken from the source. */
 function show(text: string) {
@@ -227,16 +227,27 @@ test('unprefixed names are expanded with the default function and element namesp
 test('module imports record their location hints, and the base URI is recorded', () => {
   const text = 'declare base-uri "sub/";\nimport module namespace a = "urn:a" at "a.xqm", \'b\'\'x\'\'.xqm\';\n'
     + 'import module "urn:c";\nimport module namespace d = "urn:d" at "d.xqm";\n1';
-  const { hints, baseUri } = analyze(text);
+  const { imports, baseUri } = analyze(text);
+  const hints = imports.flatMap(i => i.hints);
   assert.equal(baseUri, 'sub/');
   assert.deepEqual(hints.map(h => [h.text, text.slice(h.begin, h.end)]), [['a.xqm', 'a.xqm'], ["b'x'.xqm", "b''x''.xqm"], ['d.xqm', 'd.xqm']]);
-  assert.deepEqual(analyze('import module namespace a = "urn:a";\n1').hints, []);
+  assert.deepEqual(analyze('import module namespace a = "urn:a";\n1').imports.flatMap(i => i.hints), []);
 });
 
 test('hint values have their character references decoded, but keep the source range; hints know their namespace', () => {
   const text = 'import module namespace a = "urn:a&amp;b" at "x&amp;y.xqm", "c&#x26;d&#38;e&lt;&quot;.xqm", "a&#x20;b&apos;.xqm";\n1';
-  const { hints } = analyze(text);
+  const hints = analyze(text).imports.flatMap(i => i.hints);
   assert.deepEqual(hints.map(h => h.text), ['x&y.xqm', 'c&d&e<".xqm', "a b'.xqm"]);
   assert.deepEqual(hints.map(h => text.slice(h.begin, h.end)), ['x&amp;y.xqm', 'c&#x26;d&#38;e&lt;&quot;.xqm', 'a&#x20;b&apos;.xqm']);
   assert.deepEqual(hints.map(h => h.namespace), ['urn:a&b', 'urn:a&b', 'urn:a&b']);
+});
+
+test('an ambiguity of the grammar is marked, and does not count as the first error', () => {
+  const ambiguous = analyze('element div { 1 }').errors;
+  assert.equal(ambiguous.length, 1);
+  assert.equal(ambiguous[0].ambiguous, true);
+  assert.equal(analyze('let $x := element foo { 1 } return $x').errors.length, 0);
+  // a real error right behind an ambiguity is still reported
+  const both = analyze('(element div { 1 }, 2 3)').errors;
+  assert.deepEqual(both.map(e => e.ambiguous === true), [true, false]);
 });

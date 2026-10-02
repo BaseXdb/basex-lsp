@@ -1,25 +1,7 @@
 import { XQuery } from './parser/XQuery.ts';
-import { Classifier, type Declaration, type Fold, type Hint, type Import, type Occurrence, type TokenType } from './classify.ts';
-import { namesOf, resolve, type Names } from './navigate.ts';
-
-export { tokenTypes, type Declaration, type Hint, type Import, type Literal, type Occurrence, type TokenType } from './classify.ts';
-
-export interface Token { line: number; start: number; length: number; type: TokenType }
-
-/** A syntax error, as offsets into the text. */
-export interface ParseError { begin: number; end: number; message: string }
-
-/** Lines `startLine..endLine` can be folded; the first line stays visible. */
-export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }
-
-export interface Analysis {
-  tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
-  occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
-  imports: Import[];           // the module imports
-  hints: Hint[];               // the location hints of the module imports
-  names: Names;                // how the names of the module are expanded
-  baseUri?: string;            // the base URI declared in the prolog
-}
+import { Classifier } from './classify.ts';
+import { namesOf, resolve } from './navigate.ts';
+import type { Analysis, Fold, FoldingRange, ParseError, Token, TokenType } from './model.ts';
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
 const RESYNC_LINES = 2;
@@ -32,7 +14,7 @@ const NOISE = new Set(['S', "'(:'", "':)'", 'CommentContents']);
 
 function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string, consumed: number): ParseError | undefined {
   const begin = e.getBegin(), end = e.getEnd();
-  if (e.isAmbiguousInput()) return { begin, end, message: 'Ambiguous input' };
+  if (e.isAmbiguousInput()) return { begin, end, message: 'Ambiguous in the grammar: this may be valid XQuery that the parser cannot read unambiguously', ambiguous: true };
 
   const tokens = parser.getExpectedTokenSet(e);
   const expected = [...new Set(tokens.filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
@@ -87,7 +69,7 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
       const begin = e.getBegin(), token = parser.getOffendingToken(e);
-      if (errors.length === 0 || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
+      if (!errors.some(e => !e.ambiguous) || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
         const error = describe(parser, e, text, classifier.consumed);
         if (error) errors.push(error);
       }
@@ -178,7 +160,7 @@ export function analyze(text: string): Analysis {
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults);
   resolve(occurrences, names);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, imports: classifier.imports, hints: classifier.imports.flatMap(i => i.hints), baseUri: classifier.baseUri, names };
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

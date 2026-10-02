@@ -1,11 +1,5 @@
 import { XQuery } from './parser/XQuery.ts';
-
-/** Standard LSP semantic token types only, so any client can map them. */
-export const tokenTypes = [
-  'keyword', 'string', 'number', 'operator', 'comment', 'regexp', 'decorator',
-  'variable', 'function', 'method', 'parameter', 'namespace', 'type', 'class', 'property', 'enumMember',
-] as const;
-export type TokenType = (typeof tokenTypes)[number];
+import type { Declaration, DeclarationKind, Fold, Hint, Import, Literal, Occurrence, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
 export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean }
@@ -66,26 +60,6 @@ const FOLDS: Record<string, 'region' | 'comment'> = {
   CDataSection: 'region', StringConstructor: 'region', StringTemplate: 'region', DirCommentConstructor: 'comment',
 };
 
-/** A literal's extent within the quotes, and its value. */
-export interface Literal { begin: number; end: number; text: string }
-
-/** A location hint of `import module ... at "hint"`, with the namespace URI of that import. */
-export interface Hint extends Literal { namespace: string }
-
-/** A module import: the extent and value of its namespace URI, and its location hints. */
-export interface Import { namespace: Literal; hints: Hint[] }
-
-/** The extent of something foldable, as offsets. */
-export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
-
-export type DeclarationKind = 'function' | 'variable' | 'namespace' | 'module' | 'option' | 'type';
-
-/** A declaration of the prolog, for the outline: the whole declaration, and the name within it. */
-export interface Declaration {
-  kind: DeclarationKind; name: string; detail?: string;
-  begin: number; end: number; nameBegin: number; nameEnd: number;
-}
-
 /** Declaring nonterminals, and the role of the token that names the declared thing. */
 const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> = {
   FunctionDecl: { kind: 'function', role: 'function' },
@@ -97,14 +71,6 @@ const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> =
   ItemTypeDecl: { kind: 'type', role: 'type' },
   NominativeRecordTypeDecl: { kind: 'type', role: 'type' },
 };
-
-/** A use or declaration of a variable, function or type, as the name's extent; `target` is the index of its declaration. */
-export interface Occurrence {
-  kind: 'variable' | 'function' | 'type'; name: string; begin: number; end: number; declaration: boolean;
-  target: number;
-  arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
-  scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
-}
 
 /** Nonterminals that close the scope of the variables declared inside them. */
 const SCOPES = new Set(['FLWORExpr', 'QuantifiedExpr', 'FunctionDecl', 'InlineFunctionExpr', 'CaseClause', 'TypeswitchCases', 'CopyModifyExpr']);

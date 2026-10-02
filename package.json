@@ -5,7 +5,7 @@
   "version": "0.1.0-SNAPSHOT",
   "publisher": "basex",
   "icon": "media/basex.png",
-  "license": "BSD-3-Clause",
+  "license": "BSD-3-Clause AND Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://git.basex.io/basex-gmbh/basex-lsp"
@@ -19,9 +19,11 @@
     "media/basex.png",
     "LICENSE",
     "package.json",
-    "dist/README.vsix.md"
+    "out/README.vsix.md",
+    "LICENSES"
   ],
   "engines": {
+    "node": ">=22.7",
     "vscode": "^1.91.0"
   },
   "categories": [
@@ -76,6 +78,7 @@
   },
   "scripts": {
     "build": "node esbuild.mjs",
+    "clean": "node scripts/clean.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
     "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",

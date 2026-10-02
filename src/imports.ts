@@ -1,7 +1,6 @@
-import type { Occurrence } from './classify.ts';
+import type { Analysis, Occurrence } from './model.ts';
 import { importFiles } from './modules.ts';
 import { chooseFunction } from './navigate.ts';
-import type { Analysis } from './tokenizer.ts';
 
 /** The declaration in an imported module that a use refers to; `module` is what `load` returned for the file. */
 export interface ImportedDeclaration<M> { uri: string; module: M; occurrence: Occurrence }

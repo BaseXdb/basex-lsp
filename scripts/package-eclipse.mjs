@@ -56,12 +56,12 @@ try {
   await writeFile(manifestFile, manifest.replace(`Bundle-Version: ${base}.qualifier`, () => `Bundle-Version: ${bundleVersion}`));
   run(javaBin('jar'), ['--create', '--file', output, '--manifest', manifestFile,
     '-C', classes, '.', '-C', eclipse, 'plugin.xml', '-C', eclipse, 'syntaxes',
-    '-C', root, 'language-configuration.json', '-C', work, 'server']);
+    '-C', root, 'language-configuration.json', '-C', root, 'LICENSE', '-C', root, 'LICENSES', '-C', work, 'server']);
   const entries = new Set(execFileSync(javaBin('jar'), ['--list', '--file', output],
     { encoding: 'utf8' }).trim().split(/\r?\n/));
   for (const entry of ['META-INF/MANIFEST.MF', 'plugin.xml',
     'org/basex/lsp/eclipse/BaseXLanguageServer.class', 'server/server.js',
-    'syntaxes/xquery.tmLanguage.json', 'language-configuration.json']) {
+    'syntaxes/xquery.tmLanguage.json', 'language-configuration.json', 'LICENSE', 'LICENSES']) {
     if (!entries.has(entry)) throw new Error(`Eclipse jar is missing ${entry}`);
   }
   console.log(output);
