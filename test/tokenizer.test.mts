@@ -223,3 +223,20 @@ test('unprefixed names are expanded with the default function and element namesp
   const plain = 'declare function f() { 1 };\nf(), fn:f(), local:f()';
   assert.deepEqual(resolved(plain, 'function'), [['f', plain.indexOf('f()')], ['fn:f', null], ['local:f', null]]);
 });
+
+test('module imports record their location hints, and the base URI is recorded', () => {
+  const text = 'declare base-uri "sub/";\nimport module namespace a = "urn:a" at "a.xqm", \'b\'\'x\'\'.xqm\';\n'
+    + 'import module "urn:c";\nimport module namespace d = "urn:d" at "d.xqm";\n1';
+  const { hints, baseUri } = analyze(text);
+  assert.equal(baseUri, 'sub/');
+  assert.deepEqual(hints.map(h => [h.text, text.slice(h.begin, h.end)]), [['a.xqm', 'a.xqm'], ["b'x'.xqm", "b''x''.xqm"], ['d.xqm', 'd.xqm']]);
+  assert.deepEqual(analyze('import module namespace a = "urn:a";\n1').hints, []);
+});
+
+test('hint values have their character references decoded, but keep the source range; hints know their namespace', () => {
+  const text = 'import module namespace a = "urn:a&amp;b" at "x&amp;y.xqm", "c&#x26;d&#38;e&lt;&quot;.xqm", "a&#x20;b&apos;.xqm";\n1';
+  const { hints } = analyze(text);
+  assert.deepEqual(hints.map(h => h.text), ['x&y.xqm', 'c&d&e<".xqm', "a b'.xqm"]);
+  assert.deepEqual(hints.map(h => text.slice(h.begin, h.end)), ['x&amp;y.xqm', 'c&#x26;d&#38;e&lt;&quot;.xqm', 'a&#x20;b&apos;.xqm']);
+  assert.deepEqual(hints.map(h => h.namespace), ['urn:a&b', 'urn:a&b', 'urn:a&b']);
+});

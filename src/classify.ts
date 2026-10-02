@@ -66,6 +66,12 @@ const FOLDS: Record<string, 'region' | 'comment'> = {
   CDataSection: 'region', StringConstructor: 'region', StringTemplate: 'region', DirCommentConstructor: 'comment',
 };
 
+/** A literal's extent within the quotes, and its value. */
+export interface Literal { begin: number; end: number; text: string }
+
+/** A location hint of `import module ... at "hint"`, with the namespace URI of that import. */
+export interface Hint extends Literal { namespace: string }
+
 /** The extent of something foldable, as offsets. */
 export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
 
@@ -105,8 +111,17 @@ const BINDINGS = new Set(['ForItemBinding', 'ForMemberBinding', 'ForEntryBinding
   'LetArrayBinding', 'LetMapBinding', 'QuantifierBinding']);
 
 /** Nonterminals tracked for occurrences, in addition to SCOPES and BINDINGS. */
-const TRACKED = new Set(['FunctionBody', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
+const TRACKED = new Set(['FunctionBody', 'ModuleImport', 'BaseURIDecl', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
   'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults']);
+
+/** The value of the character references in the content of a string literal: the predefined entities, and &#N; and &#xH;. */
+function decodeReferences(text: string): string {
+  return text.replace(/&(?:(amp|lt|gt|quot|apos)|#(x[0-9A-Fa-f]+|[0-9]+));/g, (all, name: string | undefined, code: string | undefined) => {
+    if (name) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[name]!;
+    const point = code![0] === 'x' ? parseInt(code!.slice(1), 16) : parseInt(code!, 10);
+    return point <= 0x10FFFF ? String.fromCodePoint(point) : all;
+  });
+}
 
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
 interface Entry {
@@ -144,6 +159,10 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly occurrences: Occurrence[] = [];
   /** The default namespaces for functions, and for elements and types, as declared in the prolog. */
   readonly defaults: { function?: string; element?: string } = {};
+  /** The location hints of the module imports. */
+  readonly hints: Hint[] = [];
+  /** The base URI declared in the prolog, if any. */
+  baseUri: string | undefined;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
   consumed = 0;
   private input = '';
@@ -223,6 +242,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     }
   }
 
+  /** The content of a string literal token: its extent within the quotes, and its value, i.e. without doubled quotes and character references. */
+  private literal(t: Raw): Literal {
+    const quote = this.input[t.begin], begin = t.begin + 1, end = t.end - 1;
+    return { begin, end, text: decodeReferences(this.input.slice(begin, end).split(quote + quote).join(quote)) };
+  }
+
   /** The text between the name of a function and its body (or `external`): its parameters and result type. */
   private signature(from: number, end: number, e: Entry): string {
     const last = this.tokens[e.last];
@@ -283,6 +308,17 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         break;
       }
       case 'FunctionBody': this.body = { begin, end }; break;
+      case 'ModuleImport': {   // import module [namespace p =] "uri" [at "hint" (, "hint")*]: the first string is the namespace
+        let namespace: string | undefined;
+        for (let i = entry.first; i <= entry.last; i++) {
+          if (tokens[i].type !== 'string') continue;
+          const literal = this.literal(tokens[i]);
+          if (namespace === undefined) namespace = literal.text;
+          else this.hints.push({ ...literal, namespace });
+        }
+        break;
+      }
+      case 'BaseURIDecl': this.baseUri = this.literal(tokens[entry.last]).text; break;   // declare base-uri "uri"
       case 'DefaultNamespaceDecl': {   // declare [fixed] default (function|element) namespace "uri"
         let kind: 'function' | 'element' | undefined, uri: string | undefined;
         for (let i = entry.first; i <= entry.last; i++) {

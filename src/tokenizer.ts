@@ -1,8 +1,8 @@
 import { XQuery } from './parser/XQuery.ts';
-import { Classifier, type Declaration, type Fold, type Occurrence, type TokenType } from './classify.ts';
+import { Classifier, type Declaration, type Fold, type Hint, type Occurrence, type TokenType } from './classify.ts';
 import { resolve } from './navigate.ts';
 
-export { tokenTypes, type Declaration, type Occurrence, type TokenType } from './classify.ts';
+export { tokenTypes, type Declaration, type Hint, type Occurrence, type TokenType } from './classify.ts';
 
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
@@ -15,6 +15,8 @@ export interface FoldingRange { startLine: number; endLine: number; kind?: 'comm
 export interface Analysis {
   tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
   occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
+  hints: Hint[];               // the location hints of the module imports
+  baseUri?: string;            // the base URI declared in the prolog
 }
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
@@ -173,7 +175,7 @@ export function analyze(text: string): Analysis {
   flush();
   occurrences.sort((a, b) => a.begin - b.begin);
   resolve(occurrences, declarations, classifier.defaults);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences };
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, hints: classifier.hints, baseUri: classifier.baseUri };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

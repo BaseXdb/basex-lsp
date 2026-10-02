@@ -21,8 +21,9 @@ parser is restarted at the error position (or behind the offending token), so th
 
 | File | Role |
 | --- | --- |
-| `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references |
+| `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references, document links |
 | `src/navigate.ts` | resolves uses of variables, functions and types to their declarations, within one file |
+| `src/modules.ts` | resolves the location hints of `import module ... at` to files (relative to the document or `declare base-uri`) |
 | `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
 | `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
@@ -79,7 +80,9 @@ node /path/to/out/server.js --stdio
   There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
 
 What the server provides: semantic tokens, syntax error diagnostics (code `XPST0003`), document symbols, folding
-ranges, go to definition and find references (all within one file), with full document sync.
+ranges, go to definition and find references (all within one file), and document links with go to definition for the
+location hints of `import module ... at "file.xqm"` (local files only; imports without `at`, which BaseX looks up in its
+repository, are not resolved), with full document sync.
 
 The server has been tried in VS Code and Eclipse. As an untested starting point, Neovim 0.11 or later:
 

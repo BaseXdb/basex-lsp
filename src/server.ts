@@ -3,8 +3,9 @@ import {
   SemanticTokensBuilder, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze, tokenTypes, type Analysis, type Declaration, type Occurrence } from './tokenizer.ts';
+import { analyze, tokenTypes, type Analysis, type Declaration, type Hint, type Occurrence } from './tokenizer.ts';
 import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
+import { resolveHint } from './modules.ts';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -19,6 +20,7 @@ connection.onInitialize(() => ({
     foldingRangeProvider: true,
     definitionProvider: true,
     referencesProvider: true,
+    documentLinkProvider: {},
   },
 }));
 
@@ -73,9 +75,27 @@ function declarationAt(uri: string, position: Position) {
   return declaration < 0 ? undefined : { doc, occurrences, declaration };
 }
 
+/** The file that a location hint of a module import designates, if there is such a file. */
+const moduleFile = (doc: TextDocument, hint: Hint) => resolveHint(hint.text, doc.uri, analysisOf(doc).baseUri);
+
 connection.onDefinition(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const offset = doc.offsetAt(position);
+  const hint = analysisOf(doc).hints.find(h => h.begin <= offset && offset <= h.end);   // on a location hint: open the module
+  const file = hint && moduleFile(doc, hint);
+  if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
   const at = declarationAt(textDocument.uri, position);
   return at ? locationOf(at.doc, at.occurrences[at.declaration]) : null;
+});
+
+connection.onDocumentLinks(({ textDocument }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return [];
+  return analysisOf(doc).hints.flatMap(h => {
+    const target = moduleFile(doc, h);
+    return target ? [{ range: rangeOf(doc, h.begin, h.end), target, tooltip: 'Open module' }] : [];
+  });
 });
 
 connection.onReferences(({ textDocument, position, context }) => {

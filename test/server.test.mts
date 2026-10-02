@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tokenTypes } from '../src/tokenizer.ts';
 
 /** Minimal JSON-RPC client over stdio, talking to the bundled server (run `npm run build` first). */
@@ -137,5 +141,32 @@ test('definition and references', async () => {
     assert.equal(await s.request('textDocument/definition', { textDocument, position: { line: 1, character: 9 } }), null);   // on `1`
   } finally {
     s.stop();
+  }
+});
+
+test('a location hint of a module import is a link, and Go to Definition opens the module', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const s = start();
+  try {
+    mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'lib', 'm.xqm'), 'module namespace m = "urn:m";\n');
+    const uri = pathToFileURL(join(dir, 'main.xq')).href, module = pathToFileURL(join(dir, 'lib', 'm.xqm')).href;
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const text = 'import module namespace m = "urn:m" at "lib/m.xqm", "lib/missing.xqm";\n1';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+
+    const from = text.indexOf('lib/m.xqm');   // columns, as the text is on one line
+    const links = await s.request('textDocument/documentLink', { textDocument: { uri } });
+    assert.deepEqual(links, [{ range: { start: { line: 0, character: from }, end: { line: 0, character: from + 9 } }, target: module, tooltip: 'Open module' }]);
+
+    const at = (character: number) => s.request('textDocument/definition', { textDocument: { uri }, position: { line: 0, character } });
+    const zero = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    assert.deepEqual(await at(from + 3), { uri: module, range: zero });
+    assert.equal(await at(text.indexOf('lib/missing.xqm') + 3), null);   // no such file
+    assert.equal(await at(text.indexOf('"urn:m"') + 3), null);          // the namespace URI is not a location
+  } finally {
+    s.stop();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
