@@ -78,9 +78,10 @@
   },
   "scripts": {
     "build": "node esbuild.mjs",
+    "build:web": "node scripts/build-web.mjs",
     "clean": "node scripts/clean.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
     "package:eclipse": "npm run typecheck && npm run build && node scripts/package-eclipse.mjs",
     "install:code": "npm run package && node scripts/install.mjs",
@@ -89,9 +90,14 @@
     "grammar:generate": "node scripts/grammar.mjs generate"
   },
   "devDependencies": {
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
     "@types/node": "^26.6.3",
     "@types/vscode": "1.91.0",
     "@vscode/vsce": "^4.0.0",
+    "codemirror": "^6.0.2",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vscode-oniguruma": "^2.0.1",

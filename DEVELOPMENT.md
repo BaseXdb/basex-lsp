@@ -84,6 +84,10 @@ none. A new version in `package.json` also needs the new base in `eclipse/META-I
 script reports a mismatch. The VS Code Marketplace does not accept `-SNAPSHOT`: publishing pre-releases there would
 need plain `x.y.z` numbers.
 
+## Browser prototype
+
+`web/` holds a CodeMirror 6 page that calls `analyze()` directly: highlighting, errors, folding, outline, occurrences, F12 / Ctrl-click go to definition. There is no server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the page to `out/web/` (about 235 KB gzipped); open `out/web/index.html`, or serve the folder with any static server. `npm run typecheck` compiles `web/` without Node types, which keeps the analysis core browser-safe. On the default branch, the `pages` job of `.gitlab-ci.yml` publishes the page with GitLab Pages; the link is shown under Deploy > Environments ("prototype") and in Deploy > Pages.
+
 ## Packaging
 
 The `.vsix` contains what `files` in `package.json` lists. The Marketplace page is the README, and `vsce` rejects SVG

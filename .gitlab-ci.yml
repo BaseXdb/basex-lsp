@@ -34,3 +34,20 @@ package:
     paths:
       - dist/*.vsix
     expire_in: 30 days
+
+# Publishes the browser prototype (web/) with GitLab Pages: the job must be named "pages", its artifact is the "public" folder.
+pages:
+  stage: package
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm ci
+    - npm run build:web
+    - mkdir public
+    - cp out/web/index.html out/web/main.js out/web/basex.svg public/
+  artifacts:
+    paths:
+      - public
+  environment:
+    name: prototype
+    url: $CI_PAGES_URL

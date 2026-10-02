@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XQuery editor prototype</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa; --accent: #0969da; --mark: #fff3b0;
+    --keyword: #cf222e; --string: #0a3069; --number: #0550ae; --operator: #6e7781; --comment: #6e7781; --regexp: #116329;
+    --decorator: #8250df; --variable: #953800; --function: #8250df; --method: #8250df; --parameter: #953800;
+    --namespace: #1a7f37; --type: #0550ae; --class: #116329; --property: #0550ae; --enumMember: #0550ae;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --line: #30363d; --panel: #161b22; --accent: #58a6ff; --mark: #5a4a00;
+      --keyword: #ff7b72; --string: #a5d6ff; --number: #79c0ff; --operator: #8b949e; --comment: #8b949e; --regexp: #7ee787;
+      --decorator: #d2a8ff; --variable: #ffa657; --function: #d2a8ff; --method: #d2a8ff; --parameter: #ffa657;
+      --namespace: #7ee787; --type: #79c0ff; --class: #7ee787; --property: #79c0ff; --enumMember: #79c0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  header img { height: 28px; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header select { margin-left: auto; font: inherit; padding: 2px 6px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #editor { flex: 1; min-width: 0; }
+  aside { width: 260px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 8px 0; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 16px 8px; }
+  #outline { list-style: none; margin: 0; padding: 0; }
+  #outline li { padding: 3px 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #outline li:hover { background: var(--line); }
+  #outline span { color: var(--muted); font-size: 12px; }
+  footer { padding: 4px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; gap: 16px; }
+  .cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
+  .cm-editor.cm-focused { outline: none; }
+  .cm-scroller { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 13px; }
+  .cm-gutters { background: var(--panel); color: var(--muted); border-right: 1px solid var(--line); }
+  .cm-activeLine, .cm-activeLineGutter { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  .cm-cursor { border-left-color: var(--fg); }
+  .occurrence { background: var(--mark); border-radius: 2px; }
+  .tok-keyword { color: var(--keyword); } .tok-string { color: var(--string); } .tok-number { color: var(--number); }
+  .tok-operator { color: var(--operator); } .tok-comment { color: var(--comment); font-style: italic; } .tok-regexp { color: var(--regexp); }
+  .tok-decorator { color: var(--decorator); } .tok-variable { color: var(--variable); } .tok-function { color: var(--function); }
+  .tok-method { color: var(--method); } .tok-parameter { color: var(--parameter); } .tok-namespace { color: var(--namespace); }
+  .tok-type { color: var(--type); } .tok-class { color: var(--class); } .tok-property { color: var(--property); } .tok-enumMember { color: var(--enumMember); }
+  @media (max-width: 640px) { aside { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="basex.svg" alt="BaseX">
+  <h1>XQuery editor prototype</h1>
+  <select id="sample" aria-label="Sample"></select>
+</header>
+<main>
+  <div id="editor"></div>
+  <aside><h2>Outline</h2><ul id="outline"></ul></aside>
+</main>
+<footer>
+  <span id="status"></span>
+  <span>F12 or Ctrl-click: go to definition. The cursor marks the uses of a name.</span>
+</footer>
+<script src="main.js"></script>
+</body>
+</html>
