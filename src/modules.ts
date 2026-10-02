@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** A location as a URL: a native Windows path, which would look like a URI scheme, or a URI relative to `base`. */
@@ -19,4 +19,14 @@ export function resolveHint(hint: string, documentUri: string, baseUri?: string)
   } catch {
     return undefined;   // not a URI, not a file URL, or no such file
   }
+}
+
+/**
+ * The text of a module file, decoded as BaseX does: as UTF-16 if the file begins with the byte order mark of one, and
+ * as UTF-8 otherwise. An `encoding` in the version declaration is ignored there as well. The byte order mark is dropped.
+ */
+export function readModule(path: string): string {
+  const bytes = readFileSync(path);
+  const encoding = bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(encoding).decode(bytes);
 }

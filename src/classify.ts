@@ -223,7 +223,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       for (let i = from; i <= e.last; i++) if (tokens[i].type === type && !isDollar(tokens[i])) return i;
       return -1;
     };
-    const unquote = (t: Raw) => text.slice(t.begin + 1, t.end - 1);
+    const unquote = (t: Raw) => this.literal(t).text;
     let n = find(role), name: string, detail: string | undefined;
     if (n >= 0) {
       const uri = find('string', n + 1);

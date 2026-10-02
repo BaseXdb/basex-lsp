@@ -1,6 +1,6 @@
 import { XQuery } from './parser/XQuery.ts';
 import { Classifier, type Declaration, type Fold, type Hint, type Occurrence, type TokenType } from './classify.ts';
-import { resolve } from './navigate.ts';
+import { namesOf, resolve, type Names } from './navigate.ts';
 
 export { tokenTypes, type Declaration, type Hint, type Occurrence, type TokenType } from './classify.ts';
 
@@ -16,6 +16,7 @@ export interface Analysis {
   tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
   occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
   hints: Hint[];               // the location hints of the module imports
+  names: Names;                // how the names of the module are expanded
   baseUri?: string;            // the base URI declared in the prolog
 }
 
@@ -174,8 +175,9 @@ export function analyze(text: string): Analysis {
   comments(prev, text.length);
   flush();
   occurrences.sort((a, b) => a.begin - b.begin);
-  resolve(occurrences, declarations, classifier.defaults);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, hints: classifier.hints, baseUri: classifier.baseUri };
+  const names = namesOf(declarations, classifier.defaults);
+  resolve(occurrences, names);
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, hints: classifier.hints, baseUri: classifier.baseUri, names };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

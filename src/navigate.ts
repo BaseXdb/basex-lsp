@@ -10,33 +10,52 @@ const PREDEFINED: [string, string][] = [
   ['err', 'http://www.w3.org/2005/xqt-errors'],
 ];
 
+/** How the names of a module are expanded into namespace URI and local name. */
+export interface Names {
+  /** The namespace URI of the name of an occurrence, if it has one. */
+  namespace(o: Occurrence): string | undefined;
+  /** The identity of the name of an occurrence: its kind, namespace URI and local name. */
+  key(o: Occurrence): string;
+}
+
 /**
- * Sets the `target` of each use to the index of its declaration; `occurrences` must be sorted by position.
- * Names are compared as namespace URI and local name, with the prefixes declared in the module, and `defaults` the
- * default namespaces for unprefixed function names, and for type names. An absent default function namespace means no
- * namespace for declarations; calls would then fall back to `fn`, which the module cannot declare.
+ * Expands names with the prefixes declared in the module, and `defaults`, the default namespaces for unprefixed function
+ * names, and for type names. An absent default function namespace means no namespace for declarations; calls would then
+ * fall back to `fn`, which the module cannot declare. An unknown prefix stays part of the name.
  */
-export function resolve(occurrences: Occurrence[], declared: Declaration[], defaults: { function?: string; element?: string }): void {
+export function namesOf(declared: Declaration[], defaults: { function?: string; element?: string }): Names {
   const namespaces = new Map(PREDEFINED);
   for (const d of declared) if (d.detail !== undefined && (d.kind === 'namespace' || d.kind === 'module')) namespaces.set(d.name, d.detail);
-  const keyOf = (o: Occurrence) => {
-    let { name } = o, uri: string | undefined;
-    if (name.startsWith('Q{')) { const end = name.indexOf('}'); uri = name.slice(2, end); name = name.slice(end + 1); }
-    else if (name.includes(':')) { uri = namespaces.get(name.slice(0, name.indexOf(':'))); if (uri !== undefined) name = name.slice(name.indexOf(':') + 1); }
-    else uri = o.kind === 'function' ? defaults.function : o.kind === 'type' ? defaults.element : undefined;   // absent: no namespace
-    return `${o.kind} ${uri ? `{${uri}}` : ''}${name}`;   // an unknown prefix stays part of the name
+  const expand = (o: Occurrence): { uri?: string; name: string } => {
+    const { name } = o, colon = name.indexOf(':');
+    if (name.startsWith('Q{')) { const end = name.indexOf('}'); return { uri: name.slice(2, end), name: name.slice(end + 1) }; }
+    if (colon >= 0) { const uri = namespaces.get(name.slice(0, colon)); return uri === undefined ? { name } : { uri, name: name.slice(colon + 1) }; }
+    return { uri: o.kind === 'function' ? defaults.function : o.kind === 'type' ? defaults.element : undefined, name };   // absent: none
   };
+  return {
+    namespace: o => expand(o).uri || undefined,
+    key: o => { const { uri, name } = expand(o); return `${o.kind} ${uri ? `{${uri}}` : ''}${name}`; },
+  };
+}
 
+/** The function declaration that a call fits by its number of arguments; a lone function of the name is taken even if it does not fit. */
+export function chooseFunction(call: Occurrence, candidates: Occurrence[]): Occurrence | undefined {
+  const fits = (d: Occurrence) => call.arity! >= d.required! && call.arity! <= d.arity!;
+  return candidates.find(d => d.arity === call.arity) ?? candidates.find(fits) ?? (candidates.length === 1 ? candidates[0] : undefined);
+}
+
+/** Sets the `target` of each use to the index of its declaration; `occurrences` must be sorted by position. */
+export function resolve(occurrences: Occurrence[], names: Names): void {
   const byName = new Map<string, number[]>();   // the indices of the declarations of each name
   occurrences.forEach((o, i) => {
     if (!o.declaration) return;
-    const key = keyOf(o), known = byName.get(key);
+    const key = names.key(o), known = byName.get(key);
     if (known) known.push(i); else byName.set(key, [i]);
   });
 
   for (const use of occurrences) {
     if (use.declaration) continue;
-    const candidates = byName.get(keyOf(use));
+    const candidates = byName.get(names.key(use));
     if (!candidates) continue;
     switch (use.kind) {
       case 'variable': {   // the innermost scope wins, i.e. the one that started last
@@ -48,9 +67,9 @@ export function resolve(occurrences: Occurrence[], declared: Declaration[], defa
         use.target = best;
         break;
       }
-      case 'function': {   // by the number of arguments; a lone function of that name is taken even if it does not fit
-        const fits = (i: number) => use.arity! >= occurrences[i].required! && use.arity! <= occurrences[i].arity!;
-        use.target = candidates.find(i => occurrences[i].arity === use.arity) ?? candidates.find(fits) ?? (candidates.length === 1 ? candidates[0] : -1);
+      case 'function': {
+        const chosen = chooseFunction(use, candidates.map(i => occurrences[i]));
+        use.target = chosen ? occurrences.indexOf(chosen) : -1;
         break;
       }
       default:

@@ -22,8 +22,9 @@ parser is restarted at the error position (or behind the offending token), so th
 | File | Role |
 | --- | --- |
 | `src/server.ts` | LSP server (stdio/IPC), full document sync; semantic tokens, diagnostics, document symbols, folding ranges, go to definition, references, document links |
-| `src/navigate.ts` | resolves uses of variables, functions and types to their declarations, within one file |
+| `src/navigate.ts` | resolves uses of variables, functions and types to their declarations within a module, by namespace URI and local name |
 | `src/modules.ts` | resolves the location hints of `import module ... at` to files (relative to the document or `declare base-uri`) |
+| `src/imports.ts` | finds the declaration of a name in the modules imported with location hints |
 | `src/tokenizer.ts` | text → tokens (runs the parser, restarts after errors, adds comments) |
 | `src/classify.ts` | parser events → token types, and the declarations of the prolog (outline) |
 | `src/parser/XQuery.ts` | generated parser (do not edit; see below) |
@@ -80,9 +81,12 @@ node /path/to/out/server.js --stdio
   There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
 
 What the server provides: semantic tokens, syntax error diagnostics (code `XPST0003`), document symbols, folding
-ranges, go to definition and find references (all within one file), and document links with go to definition for the
-location hints of `import module ... at "file.xqm"` (local files only; imports without `at`, which BaseX looks up in its
-repository, are not resolved), with full document sync.
+ranges, go to definition and find references, and document links for the location hints of
+`import module ... at "file.xqm"`, with full document sync. Go to definition also opens the module of a hint, and finds
+functions, variables and types in the modules imported that way, using the unsaved version of a module if it is open;
+find references stays within one file. Only local files are followed, and imports without `at`, which BaseX looks up in
+its repository, are not resolved. Module files are read as BaseX reads them: as UTF-8, or as UTF-16 if they begin with
+a byte order mark, and an `encoding` in the version declaration is ignored, as in BaseX.
 
 The server has been tried in VS Code and Eclipse. As an untested starting point, Neovim 0.11 or later:
 

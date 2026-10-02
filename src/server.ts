@@ -5,7 +5,10 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { analyze, tokenTypes, type Analysis, type Declaration, type Hint, type Occurrence } from './tokenizer.ts';
 import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
-import { resolveHint } from './modules.ts';
+import { readModule, resolveHint } from './modules.ts';
+import { importedDeclaration } from './imports.ts';
+import { statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const connection = createConnection();
 const documents = new TextDocuments(TextDocument);
@@ -34,6 +37,33 @@ function analysisOf(doc: TextDocument): Analysis {
     analyses.set(doc.uri, cached);
   }
   return cached.analysis;
+}
+
+/** An analyzed module: the document the positions refer to, and its analysis. */
+interface Module { doc: TextDocument; analysis: Analysis }
+
+/** The modules read from files that are not open, with the state of the file they were made from. */
+const files = new Map<string, { mtimeMs: number; size: number; module: Module }>();
+
+const pathOf = (uri: string) => { try { return fileURLToPath(uri); } catch { return undefined; } };
+const samePath = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+/** The module of a file: its open document, which may have unsaved changes, or else the file itself. */
+function loadModule(uri: string): Module | undefined {
+  const path = pathOf(uri);
+  if (path === undefined) return undefined;
+  const open = documents.all().find(d => { const p = pathOf(d.uri); return p !== undefined && samePath(p, path); });
+  if (open) return { doc: open, analysis: analysisOf(open) };
+  try {
+    const stat = statSync(path), cached = files.get(path);
+    if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.module;
+    const doc = TextDocument.create(uri, 'xquery', 0, readModule(path));
+    const module = { doc, analysis: analyze(doc.getText()) };
+    files.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, module });
+    return module;
+  } catch {
+    return undefined;   // unreadable
+  }
 }
 
 const rangeOf = (doc: TextDocument, begin: number, end: number) => ({ start: doc.positionAt(begin), end: doc.positionAt(end) });
@@ -85,8 +115,12 @@ connection.onDefinition(({ textDocument, position }) => {
   const hint = analysisOf(doc).hints.find(h => h.begin <= offset && offset <= h.end);   // on a location hint: open the module
   const file = hint && moduleFile(doc, hint);
   if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
-  const at = declarationAt(textDocument.uri, position);
-  return at ? locationOf(at.doc, at.occurrences[at.declaration]) : null;
+  const analysis = analysisOf(doc), i = occurrenceAt(analysis.occurrences, offset);
+  if (i < 0) return null;
+  const declaration = declarationOf(analysis.occurrences, i);
+  if (declaration >= 0) return locationOf(doc, analysis.occurrences[declaration]);
+  const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule);   // not declared here
+  return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
 });
 
 connection.onDocumentLinks(({ textDocument }) => {

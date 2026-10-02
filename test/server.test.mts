@@ -170,3 +170,30 @@ test('a location hint of a module import is a link, and Go to Definition opens t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Go to Definition finds names in modules imported with a location hint, using the open version of a module', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const s = start();
+  try {
+    mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'lib', 'm.xqm'), 'module namespace mod = "urn:m";\ndeclare function mod:f() { 1 };\n');
+    const uri = pathToFileURL(join(dir, 'main.xq')).href, module = pathToFileURL(join(dir, 'lib', 'm.xqm')).href;
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const text = 'import module namespace x = "urn:m" at "lib/m.xqm";\nx:f(), x:added()';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    const at = (character: number) => s.request('textDocument/definition', { textDocument: { uri }, position: { line: 1, character } });
+    const range = (line: number, from: number, to: number) => ({ start: { line, character: from }, end: { line, character: to } });
+
+    assert.deepEqual(await at(1), { uri: module, range: range(1, 17, 22) });   // x:f() is declared as mod:f in the file
+    assert.equal(await at(9), null);                                            // x:added() is not declared there
+
+    // the module is opened in the editor, with a change that has not been saved
+    const changed = 'module namespace mod = "urn:m";\ndeclare function mod:f() { 1 };\ndeclare function mod:added() { 2 };\n';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri: module, languageId: 'xquery', version: 1, text: changed } } });
+    assert.deepEqual(await at(9), { uri: module, range: range(2, 17, 26) });
+  } finally {
+    s.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
