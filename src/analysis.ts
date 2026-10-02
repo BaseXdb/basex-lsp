@@ -69,9 +69,10 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
       const begin = e.getBegin(), token = parser.getOffendingToken(e);
-      if (!errors.some(e => !e.ambiguous) || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
+      if (errors.length === 0 || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
         const error = describe(parser, e, text, classifier.consumed);
-        if (error) errors.push(error);
+        const last = errors[errors.length - 1];
+        if (error && !(last && last.begin === error.begin && last.end === error.end)) errors.push(error);
       }
       if (begin > from) from = begin;   // the rest may be a fresh start, e.g. a missing separator
       else if (token == null) from = begin + 1;
