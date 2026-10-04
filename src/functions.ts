@@ -51,3 +51,12 @@ export function signatureOf(b: Builtin): string {
 
 /** The URL of the documentation of a function, if it is documented. */
 export const documentationOf = (b: Builtin): string | undefined => b.doc && `${DOC_BASE_URL}/${b.doc}`;
+
+const byNamespace = new Map<string, Builtin[]>();
+for (const b of BUILTINS) {
+  const uri = NAMESPACES[b.name.slice(0, b.name.indexOf(':'))], known = byNamespace.get(uri);
+  if (known) known.push(b); else byNamespace.set(uri, [b]);
+}
+
+/** The built-in functions of a namespace. */
+export const builtinsIn = (uri: string): Builtin[] => byNamespace.get(uri) ?? [];

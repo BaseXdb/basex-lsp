@@ -364,3 +364,24 @@ test('signature help', async () => {
     s.stop();
   }
 });
+
+test('completion', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///c.xq', textDocument = { uri };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'let $total := 1 return math:s' } } });
+    const items = await s.request('textDocument/completion', { textDocument, position: { line: 0, character: 29 } });
+    assert.deepEqual(items.map((i: any) => i.label).sort(), ['math:sin', 'math:sinh', 'math:sqrt']);
+    const sqrt = items.find((i: any) => i.label === 'math:sqrt');
+    assert.deepEqual(sqrt.textEdit, { range: { start: { line: 0, character: 23 }, end: { line: 0, character: 29 } }, newText: 'math:sqrt(${1:\\$value})$0' });
+    assert.equal(sqrt.insertTextFormat, 2);   // a snippet
+    assert.equal(sqrt.kind, 3);   // a function
+    s.send({ method: 'textDocument/didChange', params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: 'let $total := 1 return $t' }] } });
+    const variables = await s.request('textDocument/completion', { textDocument, position: { line: 0, character: 25 } });
+    assert.deepEqual(variables.map((i: any) => i.label), ['$total']);
+  } finally {
+    s.stop();
+  }
+});

@@ -40,6 +40,7 @@ text → parser (REx, GLALR) → events → classifier → analysis → LSP feat
 | `src/modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `src/repository.ts` | the repositories of BaseX, its rule for the file of a namespace, and the modules BaseX provides |
 | `src/functions.ts` | finds the built-in function of a call (by namespace and arity), and formats its signature for the hover |
+| `src/completion.ts` | the proposals at an offset: variables in scope, functions, keywords; works on the text before the offset |
 | `src/calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
 | `src/builtins.ts` | the signatures and documentation links of the built-in functions: generated, do not edit |
 | `src/parser/XQuery.ts` | the generated parser: do not edit |

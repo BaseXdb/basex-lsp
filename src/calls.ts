@@ -1,9 +1,19 @@
+import type { Analysis } from './model.ts';
+
 /** A function call that contains an offset, found in the text and not in the syntax tree, as the call may be incomplete. */
 export interface Call {
   name: string;      // the function name as written
   begin: number;     // the offset of the name
   active: number;    // the index of the argument that contains the offset, counting an arrow operand
   arguments: number; // the number of arguments up to the offset, counting an arrow operand
+}
+
+/** The extents of strings, comments and the character data of direct constructors, sorted: what is no code. */
+export function maskedOf(analysis: Analysis, offsetAt: (line: number, character: number) => number): [number, number][] {
+  return [...analysis.text, ...analysis.tokens.filter(t => t.type === 'string' || t.type === 'comment').map((t): [number, number] => {
+    const begin = offsetAt(t.line, t.start);
+    return [begin, begin + t.length];
+  })].sort((a, b) => a[0] - b[0]);
 }
 
 const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;

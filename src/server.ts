@@ -1,6 +1,6 @@
 import {
   createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind, FoldingRangeKind,
-  SemanticTokensBuilder, MarkupKind, type DocumentSymbol, type Position, type SemanticTokensLegend,
+  SemanticTokensBuilder, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { analyze } from './analysis.ts';
@@ -9,7 +9,8 @@ import { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './nav
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
 import { builtinFor, documentationOf, hasFnFunction, inlineSignature, signatureOf } from './functions.ts';
-import { callsAt } from './calls.ts';
+import { callsAt, maskedOf } from './calls.ts';
+import { completionsAt } from './completion.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +37,7 @@ connection.onInitialize(params => {
       definitionProvider: true,
       referencesProvider: true,
       hoverProvider: true,
+      completionProvider: { triggerCharacters: ['$', ':'] },
       signatureHelpProvider: { triggerCharacters: ['(', ','], retriggerCharacters: [','] },
       documentLinkProvider: {},
     },
@@ -104,6 +106,8 @@ connection.languages.semanticTokens.on(({ textDocument }) => {
     builder.push(t.line, t.start, t.length, tokenTypes.indexOf(t.type), 0);
   return builder.build();
 });
+
+const kinds = { variable: CompletionItemKind.Variable, function: CompletionItemKind.Function, keyword: CompletionItemKind.Keyword };
 
 const symbolKinds: Record<Declaration['kind'], SymbolKind> = {
   function: SymbolKind.Function, variable: SymbolKind.Variable, namespace: SymbolKind.Namespace,
@@ -183,15 +187,26 @@ connection.onHover(({ textDocument, position }) => {
   return { range, contents: { kind: MarkupKind.Markdown, value: ['```xquery', text, '```', ...(link ? [link] : [])].join('\n') } };
 });
 
+connection.onCompletion(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const analysis = analysisOf(doc), offset = doc.offsetAt(position);
+  const found = completionsAt(doc.getText(), analysis, maskedOf(analysis, (line, character) => doc.offsetAt({ line, character })), offset);
+  if (!found) return null;
+  const range = rangeOf(doc, found.begin, offset);
+  return found.items.map(i => ({
+    label: i.label, kind: kinds[i.kind], detail: i.detail, sortText: i.sort,
+    documentation: i.documentation ? { kind: MarkupKind.Markdown, value: i.documentation } : undefined,
+    insertTextFormat: i.snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+    textEdit: { range, newText: i.insert },
+  }));
+});
+
 connection.onSignatureHelp(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
   const analysis = analysisOf(doc), { names, occurrences } = analysis;
-  // what is not code: strings, comments, and the character data of direct constructors
-  const masked = [...analysis.text, ...analysis.tokens.filter(t => t.type === 'string' || t.type === 'comment').map((t): [number, number] => {
-    const begin = doc.offsetAt({ line: t.line, character: t.start });
-    return [begin, begin + t.length];
-  })].sort((a, b) => a[0] - b[0]);
+  const masked = maskedOf(analysis, (line, character) => doc.offsetAt({ line, character }));
   for (const call of callsAt(doc.getText(), masked, doc.offsetAt(position))) {   // innermost first: the first that is a known function
     // the parser may not have seen the call, as it is incomplete: look the name up as if it were a use
     // a call that the parser completed has its full number of arguments, the scan counts those up to the offset
