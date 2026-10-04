@@ -8,7 +8,7 @@ import { tokenTypes, type Analysis, type Declaration, type Import, type Literal,
 import { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
-import { builtinFor, documentationOf, hasFnFunction, inlineSignature, signatureOf } from './functions.ts';
+import { builtinFor, declaredSignature, documentationOf, hasFnFunction, signatureOf } from './functions.ts';
 import { callsAt, maskedOf } from './calls.ts';
 import { completionsAt } from './completion.ts';
 import { statSync } from 'node:fs';
@@ -25,9 +25,15 @@ const legend: SemanticTokensLegend = { tokenTypes: [...tokenTypes], tokenModifie
  */
 let repository: string | undefined = process.env.BASEX_REPOPATH || undefined;
 let configurable = false;   // whether the client can be asked for settings
+let markdownSignatures = false;   // whether the client renders the documentation of a signature as Markdown
+let wrapSignatures = true;   // whether a long signature may have one parameter per line: not where the label is shown without line breaks
 
 connection.onInitialize(params => {
   configurable = !!params.capabilities.workspace?.configuration;
+  // without the format, a client takes plain text only
+  markdownSignatures = !!params.capabilities.textDocument?.signatureHelp?.signatureInformation?.documentationFormat?.includes(MarkupKind.Markdown);
+  // VS Code, and the editors that are based on it or on Monaco, show the label of a signature as plain text
+  wrapSignatures = !/visual studio code|code - oss|vscodium|cursor|windsurf|theia|monaco/i.test(params.clientInfo?.name ?? '');
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Full,
@@ -173,14 +179,14 @@ connection.onHover(({ textDocument, position }) => {
   let text: string | undefined, link: string | undefined;
   if (declaration >= 0) {
     const d = declarationAtName(analysis, occurrences[declaration]);
-    if (d) text = d.name + (d.detail ?? '');
+    if (d) text = declaredSignature(d).label;
   } else {
     const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
     const d = imported && declarationAtName(imported.module.analysis, imported.occurrence);
-    if (d) text = d.name + (d.detail ?? '');
+    if (d) text = declaredSignature(d).label;
     else {
       const builtin = builtinFor(use, analysis.names);
-      if (builtin) { text = signatureOf(builtin); const url = documentationOf(builtin); if (url) link = `[Documentation](${url})`; }
+      if (builtin) { text = signatureOf(builtin).label; const url = documentationOf(builtin); if (url) link = `[Documentation](${url})`; }
     }
   }
   if (text === undefined) return null;
@@ -214,27 +220,25 @@ connection.onSignatureHelp(({ textDocument, position }) => {
     const use: Occurrence = { kind: 'function', name: call.name, begin: call.begin, end: call.begin + call.name.length, declaration: false, target: -1, arity: arguments_, scopeBegin: 0, scopeEnd: Infinity };
     const fits = (d: Occurrence) => arguments_ >= d.required! && arguments_ <= d.arity!;
     const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
-    let label: string | undefined, parameters: [number, number][] = [], documentation: string | undefined, variadic = false;
+    let label: string | undefined, parameters: [number, number][] = [], documentation: string | undefined, variadic = false;   // documentation: the URL
     const imported = declared ? undefined : importedDeclaration(use, analysis, doc.uri, loadModule, repository);
     const found = declared && !(names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits(declared))
       ? declarationAtName(analysis, declared) : imported && declarationAtName(imported.module.analysis, imported.occurrence);
     if (found) {
-      const signature = found.detail ?? '';
-      label = found.name + signature;
-      parameters = (found.parameters ?? []).map(([b, e]) => [found.name.length + b, found.name.length + e]);
+      ({ label, parameters } = declaredSignature(found, wrapSignatures));
     } else {
       const builtin = builtinFor(use, names);
       if (!builtin) continue;
-      ({ label, parameters } = inlineSignature(builtin));
+      ({ label, parameters } = signatureOf(builtin, wrapSignatures));
       variadic = !!builtin.variadic;
       const url = documentationOf(builtin);
-      if (url) documentation = `[Documentation](${url})`;
+      documentation = url;
     }
     const activeParameter = variadic ? Math.min(call.active, parameters.length - 1) : call.active;
     return {
       signatures: [{
         label, parameters: parameters.map(p => ({ label: p })),
-        ...(documentation ? { documentation: { kind: MarkupKind.Markdown, value: documentation } } : {}),
+        ...(documentation ? { documentation: markdownSignatures ? { kind: MarkupKind.Markdown, value: `[Documentation](${documentation})` } : `Documentation: ${documentation}` } : {}),
       }],
       activeSignature: 0, activeParameter,
     };

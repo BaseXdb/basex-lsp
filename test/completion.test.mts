@@ -41,7 +41,7 @@ test('built-in functions: unprefixed for fn, prefixed for the modules of BaseX',
   assert.ok(labels.includes('abs') && !labels.includes('fn:abs'));
   const get = complete('get|')!.items.find(i => i.label === 'db:get')!;   // found by its local name
   assert.equal(get.kind, 'function');
-  assert.match(get.detail!, /^db:get\(/);
+  assert.match(get.documentation!, /^```xquery\ndb:get\(/);   // the signature as in the hover
   assert.match(get.documentation!, /Documentation/);
   assert.equal(get.insert, 'db:get(${1:\\$database})$0');   // the required parameters
   assert.equal(complete('pi|')!.items.find(i => i.label === 'math:pi')!.insert, 'math:pi($0)');
@@ -61,7 +61,7 @@ test('functions of the module', () => {
   const found = complete('declare function local:f($a, $b := 1) { 1 };\nlocal:|')!;
   assert.deepEqual(found.labels, ['local:f']);
   assert.equal(found.items[0].insert, 'local:f(${1:\\$a})$0');   // only the required parameters
-  assert.equal(found.items[0].detail, 'local:f($a, $b := 1)');
+  assert.equal(found.items[0].documentation, '```xquery\nlocal:f($a, $b := 1)\n```');
   assert.ok(complete('declare function local:g() { 1 };\ng|')!.labels.includes('local:g'));
 });
 
@@ -104,4 +104,13 @@ test('qualified names in parameters, functions and variables', () => {
   assert.deepEqual(variables.labels, ['$p:name']);
   assert.equal(variables.begin, 'declare variable $p:name := 1;\ndeclare variable $other := 2;\n'.length);
   assert.deepEqual(complete('declare variable $p:name := 1;\n$p:na|')!.labels, ['$p:name']);
+});
+
+test('a variable is not proposed within its own binding', () => {
+  assert.deepEqual(complete('let $x := $|')?.labels, []);
+  assert.deepEqual(complete('let $x := 1 return $x\nlet $x := $|')?.labels, []);   // not the earlier one either
+  assert.deepEqual(complete('for $a in 1 let $x := $|')?.labels, ['$a']);   // an earlier clause is in scope
+  assert.deepEqual(complete('for $a in $|')?.labels, []);
+  assert.deepEqual(complete('some $s in (1, 2) satisfies $|')?.labels, ['$s']);
+  assert.deepEqual(complete('let $x := 1 return $|')?.labels, ['$x']);
 });

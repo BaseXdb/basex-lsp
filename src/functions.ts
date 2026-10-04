@@ -1,5 +1,5 @@
 import { BUILTINS, DOC_BASE_URL, NAMESPACES, type Builtin } from './builtins.ts';
-import type { Names, Occurrence } from './model.ts';
+import type { Declaration, Names, Occurrence } from './model.ts';
 
 /** The built-in functions by namespace URI and local name, in the notation of `Names.key`. */
 const byKey = new Map<string, Builtin[]>();
@@ -33,20 +33,30 @@ export function builtinFor(call: Occurrence, names: Names): Builtin | undefined 
 const parametersText = (b: Builtin) => b.params.map(([name, type], i) =>
   b.variadic && i === b.params.length - 1 ? `$${name} as ${type} ...` : `$${name} as ${type}${i >= b.required ? ' := …' : ''}`);
 
-/** The signature on one line, and the extent of each parameter in it. */
-export function inlineSignature(b: Builtin): { label: string; parameters: [number, number][] } {
+/** A signature as text, and the extent of each parameter in it. */
+export interface Layout { label: string; parameters: [number, number][] }
+
+/**
+ * Lays out a signature: on one line if it is short or `wrap` is false, else with one parameter per line. `result` follows
+ * the parenthesis.
+ */
+export function layout(name: string, params: string[], result: string, wrap = true): Layout {
+  const multiline = wrap && params.length >= 2 && `${name}(${params.join(', ')})${result}`.length > 80;
+  const [open, separator, close] = multiline ? ['(\n  ', ',\n  ', '\n)'] : ['(', ', ', ')'];
   const parameters: [number, number][] = [];
-  let label = `${b.name}(`;
-  parametersText(b).forEach((p, i) => { if (i) label += ', '; parameters.push([label.length, label.length + p.length]); label += p; });
-  return { label: `${label}) as ${b.returns}`, parameters };
+  let label = name + open;
+  params.forEach((p, i) => { if (i) label += separator; parameters.push([label.length, label.length + p.length]); label += p; });
+  return { label: label + close + result, parameters };
 }
 
-/** The signature of a function, on one line if it is short. */
-export function signatureOf(b: Builtin): string {
-  const params = parametersText(b);
-  const result = ` as ${b.returns}`;
-  const line = `${b.name}(${params.join(', ')})${result}`;
-  return line.length <= 80 || params.length < 2 ? line : `${b.name}(\n  ${params.join(',\n  ')}\n)${result}`;
+/** The signature of a built-in function. */
+export const signatureOf = (b: Builtin, wrap = true): Layout => layout(b.name, parametersText(b), ` as ${b.returns}`, wrap);
+
+/** The signature of a declared function: its name as written, and its parameters and result type. */
+export function declaredSignature(d: Declaration, wrap = true): Layout {
+  const detail = d.detail ?? '', parameters = d.parameters ?? [];
+  const close = parameters.length ? detail.indexOf(')', parameters[parameters.length - 1][1]) : detail.indexOf(')');
+  return layout(d.name, parameters.map(([b, e]) => detail.slice(b, e)), close < 0 ? '' : detail.slice(close + 1), wrap);
 }
 
 /** The URL of the documentation of a function, if it is documented. */

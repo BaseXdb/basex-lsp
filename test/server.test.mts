@@ -336,7 +336,7 @@ test('hover on functions', async () => {
 test('signature help', async () => {
   const s = start();
   try {
-    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: { textDocument: { signatureHelp: { signatureInformation: { documentationFormat: ['markdown', 'plaintext'] } } } }, clientInfo: { name: 'Visual Studio Code' } });
     s.send({ method: 'initialized', params: {} });
     const uri = 'file:///s.xq', textDocument = { uri };
     let version = 0;   // the server caches an analysis by version
@@ -358,8 +358,24 @@ test('signature help', async () => {
     open('declare function local:g($a) { 1 };\ndeclare function local:g($a, $b) { 2 };\nlocal:g(1, 2)');
     const overload = await help(2, 8);
     assert.equal(overload.signatures[0].label, 'local:g($a, $b)');
+    // a long signature stays on one line, as the label is shown without line breaks
+    open('fn:round(1, ');
+    const round = await help(0, 12);
+    assert.ok(!round.signatures[0].label.includes('\n'));
+    assert.deepEqual(round.signatures[0].parameters.map((p: any) => round.signatures[0].label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
     open('1 + 2');
     assert.equal(await help(0, 3), null);
+    // a client that does not state a documentation format gets plain text
+    const plain = start();
+    try {
+      await plain.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+      plain.send({ method: 'initialized', params: {} });
+      plain.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'abs(' } } });
+      const documentation = (await plain.request('textDocument/signatureHelp', { textDocument, position: { line: 0, character: 4 } })).signatures[0].documentation;
+      assert.match(documentation, /^Documentation: https:\/\/docs\.basex\.org\/.*#fn:abs$/);
+    } finally {
+      plain.stop();
+    }
   } finally {
     s.stop();
   }
@@ -383,5 +399,22 @@ test('completion', async () => {
     assert.deepEqual(variables.map((i: any) => i.label), ['$total']);
   } finally {
     s.stop();
+  }
+});
+
+test('signature help: a long signature has one parameter per line, except for clients that show labels as plain text', async () => {
+  for (const [name, multiline] of [['Eclipse IDE', true], [undefined, true], ['@codemirror/lsp-client', true], ['Visual Studio Code - Insiders', false], ['Code - OSS', false], ['VSCodium', false], ['Cursor', false]] as const) {
+    const s = start();
+    try {
+      await s.request('initialize', { processId: null, rootUri: null, capabilities: {}, ...(name ? { clientInfo: { name } } : {}) });
+      s.send({ method: 'initialized', params: {} });
+      const uri = 'file:///l.xq';
+      s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'fn:round(1, ' } } });
+      const { signatures: [signature] } = await s.request('textDocument/signatureHelp', { textDocument: { uri }, position: { line: 0, character: 12 } });
+      assert.equal(signature.label.includes('\n'), multiline, String(name));
+      assert.deepEqual(signature.parameters.map((p: any) => signature.label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
+    } finally {
+      s.stop();
+    }
   }
 });

@@ -281,8 +281,13 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     const start = (e: Entry) => tokens[e.first].begin;
     switch (name) {
       case 'VarRef': this.occurrence('variable', false, start(first), second.first, second.last); break;
-      case 'VarName': case 'VarNameAndType':
-        this.open.push(this.occurrence('variable', true, start(first), second.first, second.last)); break;
+      case 'VarName': case 'VarNameAndType': {
+        const o = this.occurrence('variable', true, start(first), second.first, second.last);
+        // the variable of a binding is not visible before the binding is complete, which sets `scopeBegin`: not in `let $x := $`
+        if (first.first > 0 && /^(let|for|some|every)$/.test(this.text(first.first - 1, first.first - 1))) o.scopeBegin = Infinity;
+        this.open.push(o);
+        break;
+      }
       case 'FunctionCall': entry.call = this.occurrence('function', false, start(first), first.first, first.last, second.args ?? 0); break;
       case 'ArrowTarget': if (first.call) first.call.arity!++; break;   // the left-hand side of the arrow is the first argument
       case 'NamedFunctionRef':

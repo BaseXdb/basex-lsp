@@ -1,6 +1,6 @@
 import { XQuery } from './parser/XQuery.ts';
 import { NAMESPACES } from './builtins.ts';
-import { builtinsIn, documentationOf, inlineSignature } from './functions.ts';
+import { builtinsIn, declaredSignature, documentationOf, signatureOf } from './functions.ts';
 import type { Analysis, Declaration, Occurrence } from './model.ts';
 
 /** A proposal: what to show, and the text that replaces the word at the offset (a snippet, if it has `$0`). */
@@ -69,16 +69,16 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
     const o = occurrences.find(o => o.declaration && o.kind === 'function' && o.begin === d.nameBegin);
     return (d.parameters ?? []).slice(0, o?.required ?? 0).map(([b, e]) => PARAMETER.exec(d.detail!.slice(b, e))?.[1] ?? 'arg');
   };
+  // the signature is shown as in the hover: in a code block, followed by the link to the documentation
+  const shown = (signature: string, url?: string) => '```xquery\n' + signature + '\n```' + (url ? `\n[Documentation](${url})` : '');
   const declared = (label: string, d: Declaration) => items.push({
-    label, kind: 'function', detail: label + (d.detail ?? ''), insert: call(label, parametersOf(d)), snippet: true, sort: '1',
+    label, kind: 'function', documentation: shown(declaredSignature({ ...d, name: label }).label),
+    insert: call(label, parametersOf(d)), snippet: true, sort: '1',
   });
-  const builtin = (label: string, b: ReturnType<typeof builtinsIn>[number], sort: string) => {
-    const url = documentationOf(b);
-    items.push({
-      label, kind: 'function', detail: inlineSignature(b).label, documentation: url && `[Documentation](${url})`,
-      insert: call(label, b.params.slice(0, b.required).map(p => p[0])), snippet: true, sort,
-    });
-  };
+  const builtin = (label: string, b: ReturnType<typeof builtinsIn>[number], sort: string) => items.push({
+    label, kind: 'function', documentation: shown(signatureOf({ ...b, name: label }).label, documentationOf(b)),
+    insert: call(label, b.params.slice(0, b.required).map(p => p[0])), snippet: true, sort,
+  });
   const use = (name: string): Occurrence => ({ kind: 'function', name, begin: 0, end: 0, declaration: false, target: -1, scopeBegin: 0, scopeEnd: Infinity });
 
   if (colon) {   // a prefix: the functions of its namespace

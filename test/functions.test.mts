@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analysis.ts';
-import { builtinFor, signatureOf } from '../src/functions.ts';
+import { builtinFor, declaredSignature, layout, signatureOf } from '../src/functions.ts';
 
 const find = (text: string, name: string) => {
   const a = analyze(text);
@@ -23,9 +23,23 @@ test('built-in functions are found by namespace and arity', () => {
 });
 
 test('signatures show optional and repeated parameters', () => {
-  assert.equal(signatureOf(find('abs(1)', 'abs')!), 'fn:abs($value as xs:numeric?) as xs:numeric?');
-  assert.match(signatureOf(find('round(1)', 'round')!), /^fn:round\(\n  \$value as xs:numeric\?,\n  \$precision as xs:integer\? := …,/);
-  assert.match(signatureOf(find('concat(1, 2)', 'concat')!), /\$values as xs:anyAtomicType\* \.\.\./);
+  assert.equal(signatureOf(find('abs(1)', 'abs')!).label, 'fn:abs($value as xs:numeric?) as xs:numeric?');
+  assert.match(signatureOf(find('round(1)', 'round')!).label, /^fn:round\(\n  \$value as xs:numeric\?,\n  \$precision as xs:integer\? := …,/);
+  assert.match(signatureOf(find('concat(1, 2)', 'concat')!).label, /\$values as xs:anyAtomicType\* \.\.\./);
+});
+
+test('signatures are laid out as one line or one parameter per line, with the extents of the parameters', () => {
+  const short = layout('f', ['$a', '$bb'], ' as item()');
+  assert.equal(short.label, 'f($a, $bb) as item()');
+  assert.deepEqual(short.parameters.map(([b, e]) => short.label.slice(b, e)), ['$a', '$bb']);
+  const long = layout('local:long', ['$first as xs:string', '$second as xs:string', '$third as xs:string*'], ' as xs:string');
+  assert.equal(long.label, 'local:long(\n  $first as xs:string,\n  $second as xs:string,\n  $third as xs:string*\n) as xs:string');
+  assert.deepEqual(long.parameters.map(([b, e]) => long.label.slice(b, e)), ['$first as xs:string', '$second as xs:string', '$third as xs:string*']);
+  const d = analyze('declare function local:g($a as xs:integer, $b := (1, 2)) as item()* { 1 };').declarations.find(d => d.kind === 'function')!;
+  const declared = declaredSignature(d);
+  assert.equal(declared.label, 'local:g($a as xs:integer, $b := (1, 2)) as item()*');
+  assert.deepEqual(declared.parameters.map(([b, e]) => declared.label.slice(b, e)), ['$a as xs:integer', '$b := (1, 2)']);
+  assert.equal(declaredSignature(analyze('declare function local:h() { 1 };').declarations[0]).label, 'local:h()');
 });
 
 test('an unprefixed call without a fitting function in no namespace is not resolved to a lone function', () => {

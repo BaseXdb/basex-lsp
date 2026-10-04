@@ -6,6 +6,13 @@
                   file-extensions="xq,xqm,xqy,xql,xqu,xquery,xpath"/>
   </extension>
   <extension point="org.eclipse.ui.editors">
+    <!-- The Generic Editor of Eclipse, as a default of its own: that of the Generic Editor is false, and the Text Editor wins. -->
+    <editor id="org.basex.lsp.eclipse.editor" name="XQuery Editor" default="true"
+            class="org.eclipse.ui.internal.genericeditor.ExtensionBasedTextEditor"
+            contributorClass="org.eclipse.ui.editors.text.TextEditorActionContributor"
+            extensions="xq,xqm,xqy,xql,xqu,xquery,xpath">
+      <contentTypeBinding contentTypeId="org.basex.lsp.eclipse.xquery"/>
+    </editor>
     <editorContentTypeBinding contentTypeId="org.basex.lsp.eclipse.xquery"
                               editorId="org.eclipse.ui.genericeditor.GenericEditor"/>
   </extension>

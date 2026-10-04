@@ -16,7 +16,8 @@ run `npm install` and `npm run package:eclipse`. The result is
 as its last part (`0.1.0.202610020950`; set `BUILD_QUALIFIER` to fix it) and a release has none.
 
 Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin from there, and restart Eclipse. Open `.xq`, `.xqm`,
-`.xqy`, `.xql`, `.xqu`, `.xquery`, or `.xpath` files with Generic Editor. No workspace
+`.xqy`, `.xql`, `.xqu`, `.xquery`, or `.xpath` files: the plugin registers its "XQuery Editor", which is the Generic Editor of Eclipse, as
+their default. A file that was opened with another editor before keeps it (right-click > Open With). No workspace
 LSP launch association or grammar configuration is needed.
 
 To run the plugin, Node.js 20 or later must be available on Eclipse's `PATH`. On macOS and Linux, Eclipse started from
