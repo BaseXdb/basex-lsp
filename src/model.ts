@@ -51,6 +51,8 @@ export interface Occurrence {
 export interface Names {
   /** The namespace URI of the name of an occurrence, if it has one. */
   namespace(o: Occurrence): string | undefined;
+  /** Whether an unprefixed function name falls back to the `fn` namespace: it does unless a default function namespace is declared, even an empty one. */
+  fallsBackToFn(o: Occurrence): boolean;
   /** The identity of the name of an occurrence: its kind, namespace URI and local name. */
   key(o: Occurrence): string;
 }

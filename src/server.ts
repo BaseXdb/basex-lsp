@@ -1,6 +1,6 @@
 import {
   createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind, FoldingRangeKind,
-  SemanticTokensBuilder, type DocumentSymbol, type Position, type SemanticTokensLegend,
+  SemanticTokensBuilder, MarkupKind, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { analyze } from './analysis.ts';
@@ -8,6 +8,7 @@ import { tokenTypes, type Analysis, type Declaration, type Import, type Literal,
 import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
+import { builtinFor, documentationOf, signatureOf } from './functions.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +34,7 @@ connection.onInitialize(params => {
       foldingRangeProvider: true,
       definitionProvider: true,
       referencesProvider: true,
+      hoverProvider: true,
       documentLinkProvider: {},
     },
   };
@@ -149,6 +151,34 @@ connection.onDefinition(({ textDocument, position }) => {
   if (declaration >= 0) return locationOf(doc, analysis.occurrences[declaration]);
   const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule, repository);   // not declared here
   return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
+});
+
+/** The declaration in a module that is declared at a name occurrence. */
+const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin);
+
+connection.onHover(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const analysis = analysisOf(doc), { occurrences } = analysis;
+  const i = occurrenceAt(occurrences, doc.offsetAt(position));
+  if (i < 0 || occurrences[i].kind !== 'function') return null;
+  const use = occurrences[i], range = rangeOf(doc, use.begin, use.end);
+  const declaration = declarationOf(occurrences, i);
+  let text: string | undefined, link: string | undefined;
+  if (declaration >= 0) {
+    const d = declarationAtName(analysis, occurrences[declaration]);
+    if (d) text = d.name + (d.detail ?? '');
+  } else {
+    const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
+    const d = imported && declarationAtName(imported.module.analysis, imported.occurrence);
+    if (d) text = d.name + (d.detail ?? '');
+    else {
+      const builtin = builtinFor(use, analysis.names);
+      if (builtin) { text = signatureOf(builtin); const url = documentationOf(builtin); if (url) link = `[Documentation](${url})`; }
+    }
+  }
+  if (text === undefined) return null;
+  return { range, contents: { kind: MarkupKind.Markdown, value: ['```xquery', text, '```', ...(link ? [link] : [])].join('\n') } };
 });
 
 connection.onDocumentLinks(({ textDocument }) => {

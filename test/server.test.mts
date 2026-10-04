@@ -306,3 +306,29 @@ test('an ambiguity of the grammar is shown as a hint, and a syntax error as an e
     s.stop();
   }
 });
+
+test('hover on functions', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///h.xq', textDocument = { uri };
+    const text = 'declare namespace m = "http://www.w3.org/2005/xpath-functions/math";\ndeclare function local:f($a as xs:integer) as xs:string { "" };\nlocal:f(1), abs(1), m:pi(), db:get("x"), foo(1), $x';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    const hover = async (character: number) => (await s.request('textDocument/hover', { textDocument, position: { line: 2, character } }))?.contents.value;
+    assert.equal(await hover(2), '```xquery\nlocal:f($a as xs:integer) as xs:string\n```');   // declared in the module
+    assert.match(await hover(14), /^```xquery\nfn:abs\(\$value as xs:numeric\?\) as xs:numeric\?\n```\n\[Documentation\]\(https:\/\/docs\.basex\.org\/\d+\/Standard_Functions#fn:abs\)$/);   // unprefixed: fn
+    assert.match(await hover(21), /^```xquery\nmath:pi\(\) as xs:double/);   // the module's own prefix does not matter
+    assert.match(await hover(28), /^```xquery\ndb:get\(/);   // BaseX binds its module prefixes
+    assert.equal(await hover(41), undefined);   // unknown function
+    assert.equal(await hover(49), undefined);   // a variable
+    // a function in no namespace is taken only if its arity fits; otherwise the call is one of `fn`
+    const other = 'file:///h2.xq';
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri: other, languageId: 'xquery', version: 1, text: 'declare function abs($a, $b) { 1 };\nabs(1), abs(1, 2)' } } });
+    const at = async (character: number) => (await s.request('textDocument/hover', { textDocument: { uri: other }, position: { line: 1, character } }))?.contents.value;
+    assert.match(await at(1), /^```xquery\nfn:abs\(/);
+    assert.equal(await at(10), '```xquery\nabs($a, $b)\n```');
+  } finally {
+    s.stop();
+  }
+});

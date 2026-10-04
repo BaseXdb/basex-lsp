@@ -78,6 +78,7 @@
   },
   "scripts": {
     "build": "node esbuild.mjs",
+    "builtins": "basex -o src/builtins.ts scripts/extract-functions.xq",
     "build:web": "node scripts/build-web.mjs",
     "clean": "node scripts/clean.mjs",
     "watch": "node esbuild.mjs --watch",

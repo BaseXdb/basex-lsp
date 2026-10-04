@@ -39,6 +39,8 @@ text → parser (REx, GLALR) → events → classifier → analysis → LSP feat
 | `src/imports.ts` | finds the declaration of a name in the modules of its imports |
 | `src/modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `src/repository.ts` | the repositories of BaseX, its rule for the file of a namespace, and the modules BaseX provides |
+| `src/functions.ts` | finds the built-in function of a call (by namespace and arity), and formats its signature for the hover |
+| `src/builtins.ts` | the signatures and documentation links of the built-in functions: generated, do not edit |
 | `src/parser/XQuery.ts` | the generated parser: do not edit |
 | `src/client.ts` | the VS Code client, which starts the server |
 | `grammar/` | the EBNF grammar, copied from the REx repository |
@@ -68,6 +70,7 @@ npm run install:code     # package, then install the .vsix into VS Code (default
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs ECLIPSE_HOME and a JDK)
 npm run grammar:update   # fetch the grammar from the REx repository, then regenerate the parser
 npm run grammar:generate # regenerate src/parser/XQuery.ts only
+npm run builtins         # regenerate src/builtins.ts from an installed BaseX (`basex` on the PATH; needs the online docs for links)
 ```
 
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens.

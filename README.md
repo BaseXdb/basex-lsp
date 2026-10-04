@@ -12,6 +12,7 @@ grammar of BaseX, including its extensions: full text, update, and the BaseX syn
 - **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
 - **Folding** of blocks, direct elements, comments and multi-line strings.
+- **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions.
 - **Go to definition** and **find references** for variables, functions (by name and number of arguments, with
   default parameters and the arrow operator) and types, within a file; go to definition also reaches into the modules
   that a file imports.

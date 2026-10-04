@@ -26,6 +26,7 @@ export function namesOf(declared: Declaration[], defaults: { function?: string; 
   };
   return {
     namespace: o => expand(o).uri || undefined,
+    fallsBackToFn: o => o.kind === 'function' && !o.name.startsWith('Q{') && !o.name.includes(':') && defaults.function === undefined,
     key: o => { const { uri, name } = expand(o); return `${o.kind} ${uri ? `{${uri}}` : ''}${name}`; },
   };
 }
@@ -36,8 +37,11 @@ export function chooseFunction(call: Occurrence, candidates: Occurrence[]): Occu
   return candidates.find(d => d.arity === call.arity) ?? candidates.find(fits) ?? (candidates.length === 1 ? candidates[0] : undefined);
 }
 
-/** Sets the `target` of each use to the index of its declaration; `occurrences` must be sorted by position. */
-export function resolve(occurrences: Occurrence[], names: Names): void {
+/**
+ * Sets the `target` of each use to the index of its declaration; `occurrences` must be sorted by position. `hasBuiltin` tells
+ * whether `fn` has a function of a name, which an unprefixed call falls back to if no function in no namespace fits its arity.
+ */
+export function resolve(occurrences: Occurrence[], names: Names, hasBuiltin: (local: string) => boolean): void {
   const byName = new Map<string, number[]>();   // the indices of the declarations of each name
   occurrences.forEach((o, i) => {
     if (!o.declaration) return;
@@ -61,7 +65,9 @@ export function resolve(occurrences: Occurrence[], names: Names): void {
       }
       case 'function': {
         const chosen = chooseFunction(use, candidates.map(i => occurrences[i]));
-        use.target = chosen ? occurrences.indexOf(chosen) : -1;
+        // implicit `fn` fallback only: an unprefixed call without a fitting function in no namespace calls the built-in of the name, if there is one; other names stay lenient
+        const fallsBack = chosen && names.fallsBackToFn(use) && hasBuiltin(use.name) && !(use.arity! >= chosen.required! && use.arity! <= chosen.arity!);
+        use.target = chosen && !fallsBack ? occurrences.indexOf(chosen) : -1;
         break;
       }
       default:
