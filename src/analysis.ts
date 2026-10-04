@@ -162,7 +162,7 @@ export function analyze(text: string): Analysis {
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults);
   resolve(occurrences, names, hasFnFunction);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

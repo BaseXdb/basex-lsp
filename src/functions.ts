@@ -29,10 +29,21 @@ export function builtinFor(call: Occurrence, names: Names): Builtin | undefined 
   return candidates?.find(b => arity >= b.required && (b.variadic || arity <= b.params.length)) ?? candidates?.[0];
 }
 
-/** The signature of a function, on one line if it is short. Optional parameters are shown with a default `…`. */
+/** The parameters as written in a signature. Optional ones are shown with a default `…`. */
+const parametersText = (b: Builtin) => b.params.map(([name, type], i) =>
+  b.variadic && i === b.params.length - 1 ? `$${name} as ${type} ...` : `$${name} as ${type}${i >= b.required ? ' := …' : ''}`);
+
+/** The signature on one line, and the extent of each parameter in it. */
+export function inlineSignature(b: Builtin): { label: string; parameters: [number, number][] } {
+  const parameters: [number, number][] = [];
+  let label = `${b.name}(`;
+  parametersText(b).forEach((p, i) => { if (i) label += ', '; parameters.push([label.length, label.length + p.length]); label += p; });
+  return { label: `${label}) as ${b.returns}`, parameters };
+}
+
+/** The signature of a function, on one line if it is short. */
 export function signatureOf(b: Builtin): string {
-  const params = b.params.map(([name, type], i) =>
-    `$${name} as ${type}${b.variadic && i === b.params.length - 1 ? ' ...' : ''}${i >= b.required ? ' := …' : ''}`);
+  const params = parametersText(b);
   const result = ` as ${b.returns}`;
   const line = `${b.name}(${params.join(', ')})${result}`;
   return line.length <= 80 || params.length < 2 ? line : `${b.name}(\n  ${params.join(',\n  ')}\n)${result}`;

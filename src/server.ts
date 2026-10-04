@@ -5,10 +5,11 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { analyze } from './analysis.ts';
 import { tokenTypes, type Analysis, type Declaration, type Import, type Literal, type Occurrence } from './model.ts';
-import { declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
+import { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
-import { builtinFor, documentationOf, signatureOf } from './functions.ts';
+import { builtinFor, documentationOf, hasFnFunction, inlineSignature, signatureOf } from './functions.ts';
+import { callsAt } from './calls.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -35,6 +36,7 @@ connection.onInitialize(params => {
       definitionProvider: true,
       referencesProvider: true,
       hoverProvider: true,
+      signatureHelpProvider: { triggerCharacters: ['(', ','], retriggerCharacters: [','] },
       documentLinkProvider: {},
     },
   };
@@ -179,6 +181,50 @@ connection.onHover(({ textDocument, position }) => {
   }
   if (text === undefined) return null;
   return { range, contents: { kind: MarkupKind.Markdown, value: ['```xquery', text, '```', ...(link ? [link] : [])].join('\n') } };
+});
+
+connection.onSignatureHelp(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const analysis = analysisOf(doc), { names, occurrences } = analysis;
+  // what is not code: strings, comments, and the character data of direct constructors
+  const masked = [...analysis.text, ...analysis.tokens.filter(t => t.type === 'string' || t.type === 'comment').map((t): [number, number] => {
+    const begin = doc.offsetAt({ line: t.line, character: t.start });
+    return [begin, begin + t.length];
+  })].sort((a, b) => a[0] - b[0]);
+  for (const call of callsAt(doc.getText(), masked, doc.offsetAt(position))) {   // innermost first: the first that is a known function
+    // the parser may not have seen the call, as it is incomplete: look the name up as if it were a use
+    // a call that the parser completed has its full number of arguments, the scan counts those up to the offset
+    const arguments_ = occurrences.find(o => !o.declaration && o.kind === 'function' && o.begin === call.begin)?.arity ?? call.arguments;
+    const use: Occurrence = { kind: 'function', name: call.name, begin: call.begin, end: call.begin + call.name.length, declaration: false, target: -1, arity: arguments_, scopeBegin: 0, scopeEnd: Infinity };
+    const fits = (d: Occurrence) => arguments_ >= d.required! && arguments_ <= d.arity!;
+    const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
+    let label: string | undefined, parameters: [number, number][] = [], documentation: string | undefined, variadic = false;
+    const imported = declared ? undefined : importedDeclaration(use, analysis, doc.uri, loadModule, repository);
+    const found = declared && !(names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits(declared))
+      ? declarationAtName(analysis, declared) : imported && declarationAtName(imported.module.analysis, imported.occurrence);
+    if (found) {
+      const signature = found.detail ?? '';
+      label = found.name + signature;
+      parameters = (found.parameters ?? []).map(([b, e]) => [found.name.length + b, found.name.length + e]);
+    } else {
+      const builtin = builtinFor(use, names);
+      if (!builtin) continue;
+      ({ label, parameters } = inlineSignature(builtin));
+      variadic = !!builtin.variadic;
+      const url = documentationOf(builtin);
+      if (url) documentation = `[Documentation](${url})`;
+    }
+    const activeParameter = variadic ? Math.min(call.active, parameters.length - 1) : call.active;
+    return {
+      signatures: [{
+        label, parameters: parameters.map(p => ({ label: p })),
+        ...(documentation ? { documentation: { kind: MarkupKind.Markdown, value: documentation } } : {}),
+      }],
+      activeSignature: 0, activeParameter,
+    };
+  }
+  return null;
 });
 
 connection.onDocumentLinks(({ textDocument }) => {

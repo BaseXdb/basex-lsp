@@ -13,6 +13,8 @@ grammar of BaseX, including its extensions: full text, update, and the BaseX syn
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
 - **Folding** of blocks, direct elements, comments and multi-line strings.
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions.
+- **Signature help** while typing the arguments of a call, for declared and built-in functions, with the current parameter marked.
+  The call is found in the text, so it works in incomplete code; strings, comments and the character data of direct constructors are skipped as far as the parser has recognized them.
 - **Go to definition** and **find references** for variables, functions (by name and number of arguments, with
   default parameters and the arrow operator) and types, within a file; go to definition also reaches into the modules
   that a file imports.

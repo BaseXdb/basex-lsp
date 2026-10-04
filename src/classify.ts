@@ -2,7 +2,7 @@ import { XQuery } from './parser/XQuery.ts';
 import type { Declaration, DeclarationKind, Fold, Hint, Import, Literal, Occurrence, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
-export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean }
+export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean; content?: boolean }
 
 /** Token types by terminal name; quoted alphabetic terminals are keywords, other quoted ones operators. */
 const TERMINALS: Record<string, TokenType | 'name' | undefined> = {
@@ -23,6 +23,9 @@ const TERMINALS: Record<string, TokenType | 'name' | undefined> = {
   "'('": undefined, "')'": undefined, "'{'": undefined, "'}'": undefined, "'['": undefined, "']'": undefined,
   "','": undefined, "';'": undefined, "':'": undefined,
 };
+
+/** The terminals that are character data, not code, in direct constructors. */
+const CONTENT = new Set(['ElementContentChar', 'QuotAttrContentChar', 'AposAttrContentChar', 'CDataSectionContents', 'DirCommentContents', 'DirPIContents', 'PragmaContents']);
 
 const types = new Map(Object.entries(TERMINALS));
 export function terminalType(name: string): TokenType | 'name' | undefined {
@@ -125,6 +128,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
   readonly declarations: Declaration[] = [];
   readonly folds: Fold[] = [];
+  /** The extents of character data in direct constructors, in text order. */
+  readonly content: [number, number][] = [];
   readonly occurrences: Occurrence[] = [];
   /** The default namespaces for functions, and for elements and types, as declared in the prolog. */
   readonly defaults: { function?: string; element?: string } = {};
@@ -175,7 +180,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     let type = terminalType(name);
     if (this.dollar && type) type = 'variable';   // a name right after `$` is a variable, whatever its (possibly keyword) spelling
     this.dollar = name === "'$'";
-    const token = { begin, end, type, qualified: QUALIFIED.has(name) };
+    const token: Raw = { begin, end, type, qualified: QUALIFIED.has(name) };
+    if (CONTENT.has(name)) {
+      token.content = true;
+      const last = this.content.at(-1);
+      if (last && last[1] === begin) last[1] = end; else this.content.push([begin, end]);
+    }
     this.tokens.push(token);
     return token;
   }
@@ -193,17 +203,17 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       return -1;
     };
     const unquote = (t: Raw) => this.literal(t).text;
-    let n = find(role), name: string, detail: string | undefined;
+    let n = find(role), name: string, detail: string | undefined, parameters: [number, number][] | undefined;
     if (n >= 0) {
       const uri = find('string', n + 1);
       name = text.slice(tokens[n].begin, tokens[n].end);
       if (kind === 'variable') name = '$' + name;
       if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = unquote(tokens[uri]);
-      if (kind === 'function') detail = this.signature(tokens[n].end, end, e);
+      if (kind === 'function') ({ detail, parameters } = this.signature(tokens[n].end, end, e));
     } else if (kind === 'module' && (n = find('string')) >= 0) name = unquote(tokens[n]);   // import without prefix
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
-    this.declarations.push({ kind, name, detail, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
+    this.declarations.push({ kind, name, detail, parameters, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
     if (kind === 'function' || kind === 'type') {
       const params = this.stack.slice(base).find(k => k.params)?.params;
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
@@ -218,19 +228,31 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   }
 
   /** The text between the name of a function and its body (or `external`): its parameters and result type. */
-  private signature(from: number, end: number, e: Entry): string {
+  private signature(from: number, end: number, e: Entry): { detail: string; parameters: [number, number][] } {
     const last = this.tokens[e.last];
     let to = this.body?.end === end ? this.body.begin : end;   // an enclosing function's body is not ours
     if (to === end && this.input.slice(last.begin, last.end) === 'external') to = last.begin;
-    let detail = '', prev = from;
+    let detail = '', prev = from, depth = 0, start = 0, listed = false;   // listed: the parameter list is complete, and the result type may contain parentheses too
+    const parameters: [number, number][] = [];
+    const add = (to: number) => {   // a parameter, without the spaces around it
+      let b = start, e = to;
+      while (detail[b] === ' ') b++;
+      while (e > b && detail[e - 1] === ' ') e--;
+      if (e > b) parameters.push([b, e]);
+    };
     for (let i = e.first; i <= e.last; i++) {   // the tokens only: whitespace and comments lie between them
-      const t = this.tokens[i], text = this.input.slice(t.begin, t.end);
+      const t = this.tokens[i], text = this.input.slice(t.begin, t.end).replace(/\s+/g, ' ');
       if (t.begin < from || t.begin >= to) continue;
       if (t.begin > prev && detail && !'(['.includes(detail.at(-1)!) && !',)]'.includes(text[0])) detail += ' ';   // a gap is one space
+      if (!listed && !t.content && text.length === 1 && '([{)]},'.includes(text)) {   // delimiters of the parameter list, and of expressions in it
+        if (text === ',' && depth === 1) { add(detail.length); start = detail.length + 1; }
+        else if (text === ')' && depth === 1) { add(detail.length); listed = true; }
+        if ('([{'.includes(text)) { if (++depth === 1 && text === '(') start = detail.length + 1; } else if (text !== ',') depth--;
+      }
       detail += text;
       prev = t.end;
     }
-    return detail.replace(/\s+/g, ' ');
+    return { detail, parameters };
   }
 
   private text(first: number, last: number): string {

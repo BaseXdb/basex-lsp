@@ -36,6 +36,7 @@ export type DeclarationKind = 'function' | 'variable' | 'namespace' | 'module' |
 /** A declaration of the prolog, for the outline: the whole declaration, and the name within it. */
 export interface Declaration {
   kind: DeclarationKind; name: string; detail?: string;
+  parameters?: [number, number][];   // functions: the extent of each parameter in `detail`
   begin: number; end: number; nameBegin: number; nameEnd: number;
 }
 
@@ -60,6 +61,7 @@ export interface Names {
 /** The analysis of a module. */
 export interface Analysis {
   tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
+  text: [number, number][];   // the extents of character data in direct constructors, which is not code
   occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
   imports: Import[];           // the module imports
   names: Names;                // how the names of the module are expanded

@@ -1,0 +1,38 @@
+/** A function call that contains an offset, found in the text and not in the syntax tree, as the call may be incomplete. */
+export interface Call {
+  name: string;      // the function name as written
+  begin: number;     // the offset of the name
+  active: number;    // the index of the argument that contains the offset, counting an arrow operand
+  arguments: number; // the number of arguments up to the offset, counting an arrow operand
+}
+
+const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;
+
+/**
+ * The calls around an offset, innermost first: the unclosed parentheses that follow a function name. `masked` are the
+ * extents of strings and comments, sorted, which are skipped. Declarations, annotations and dynamic calls are no calls.
+ */
+export function callsAt(text: string, masked: [number, number][], offset: number): Call[] {
+  const stack: { open: string; at: number; commas: number }[] = [];
+  let m = 0;
+  for (let i = 0; i < offset; i++) {
+    while (m < masked.length && masked[m][1] <= i) m++;
+    if (m < masked.length && masked[m][0] <= i) { i = masked[m][1] - 1; continue; }
+    const c = text[i];
+    if (c === '(' || c === '[' || c === '{') stack.push({ open: c, at: i, commas: 0 });
+    else if (c === ')' || c === ']' || c === '}') stack.pop();
+    else if (c === ',' && stack.length) stack[stack.length - 1].commas++;
+  }
+  const calls: Call[] = [];
+  for (let s = stack.length - 1; s >= 0; s--) {
+    const { open, at, commas } = stack[s];
+    if (open !== '(') continue;
+    const before = text.slice(0, at), name = NAME.exec(before);
+    if (!name) continue;
+    const begin = name.index, rest = before.slice(0, begin);
+    if (/[$%.]$/.test(rest) || /\bfunction\s*$/.test(rest)) continue;   // a variable, an annotation, a declaration
+    const arrow = /=>\s*$/.test(rest) ? 1 : 0;
+    calls.push({ name: name[1], begin, active: commas + arrow, arguments: commas + 1 + arrow });
+  }
+  return calls;
+}

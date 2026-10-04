@@ -332,3 +332,35 @@ test('hover on functions', async () => {
     s.stop();
   }
 });
+
+test('signature help', async () => {
+  const s = start();
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///s.xq', textDocument = { uri };
+    let version = 0;   // the server caches an analysis by version
+    const open = (text: string) => s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: ++version, text } } });
+    const help = (line: number, character: number) => s.request('textDocument/signatureHelp', { textDocument, position: { line, character } });
+    open('declare function local:f($a as xs:integer, $b := "x,y") as xs:string { "" };\nlocal:f(1, \nconcat("a", "b", \nlocal:f(local:f(1), foo(1, ');
+    const own = await help(1, 11);   // behind the comma of an incomplete call
+    assert.equal(own.signatures[0].label, 'local:f($a as xs:integer, $b := "x,y") as xs:string');
+    assert.deepEqual(own.signatures[0].parameters.map((p: any) => own.signatures[0].label.slice(...p.label)), ['$a as xs:integer', '$b := "x,y"']);
+    assert.equal(own.activeParameter, 1);
+    const builtin = await help(2, 17);
+    assert.match(builtin.signatures[0].label, /^fn:concat\(\$values as xs:anyAtomicType\* \.\.\.\) as xs:string$/);
+    assert.equal(builtin.activeParameter, 0);   // a repeated parameter stays the active one
+    assert.match(builtin.signatures[0].documentation.value, /Documentation/);
+    const nested = await help(3, 28);   // inside `foo(`, which is unknown: the enclosing call is shown
+    assert.equal(nested.signatures[0].label.slice(0, 8), 'local:f(');
+    assert.equal(nested.activeParameter, 1);
+    // a complete call selects its overload by all of its arguments, not only by those before the cursor
+    open('declare function local:g($a) { 1 };\ndeclare function local:g($a, $b) { 2 };\nlocal:g(1, 2)');
+    const overload = await help(2, 8);
+    assert.equal(overload.signatures[0].label, 'local:g($a, $b)');
+    open('1 + 2');
+    assert.equal(await help(0, 3), null);
+  } finally {
+    s.stop();
+  }
+});
