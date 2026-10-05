@@ -1,112 +1,37 @@
 {
-  "name": "basex-lsp",
-  "displayName": "BaseX",
-  "description": "BaseX XQuery language support",
+  "name": "basex-workspace",
   "version": "0.1.0-SNAPSHOT",
-  "publisher": "basex",
-  "icon": "media/basex.png",
+  "private": true,
+  "description": "BaseX XQuery language support: the LSP server and its editor integrations",
   "license": "BSD-3-Clause AND Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://git.basex.io/basex-gmbh/basex-lsp"
   },
-  "private": true,
-  "files": [
-    "out/client.js",
-    "out/server.js",
-    "language-configuration.json",
-    "syntaxes/xquery.tmLanguage.json",
-    "media/basex.png",
-    "LICENSE",
-    "package.json",
-    "out/README.vsix.md",
-    "LICENSES"
+  "workspaces": [
+    "packages/*",
+    "editors/vscode",
+    "apps/*"
   ],
-  "engines": {
-    "node": ">=22.7",
-    "vscode": "^1.91.0"
-  },
-  "categories": [
-    "Programming Languages"
-  ],
-  "activationEvents": [
-    "onLanguage:xquery"
-  ],
-  "main": "./out/client.js",
-  "contributes": {
-    "languages": [
-      {
-        "id": "xquery",
-        "aliases": [
-          "XQuery"
-        ],
-        "extensions": [
-          ".xq",
-          ".xqm",
-          ".xqy",
-          ".xql",
-          ".xqu",
-          ".xquery",
-          ".xpath"
-        ],
-        "configuration": "./language-configuration.json"
-      }
-    ],
-    "configurationDefaults": {
-      "[xquery]": {
-        "editor.semanticHighlighting.enabled": true,
-        "editor.links": false
-      }
-    },
-    "configuration": {
-      "title": "BaseX",
-      "properties": {
-        "basex.repository": {
-          "type": "string",
-          "default": "",
-          "markdownDescription": "The repository of BaseX (its option `REPOPATH`), in which modules are looked up when an `import module` has no location hint. If empty, it is taken from the options file `.basex` of the BaseX home directory, or else the nearest folder `repo` next to the file or above it."
-        }
-      }
-    },
-    "grammars": [
-      {
-        "language": "xquery",
-        "scopeName": "source.xquery",
-        "path": "./syntaxes/xquery.tmLanguage.json"
-      }
-    ]
-  },
   "scripts": {
-    "build": "node esbuild.mjs",
-    "builtins": "basex -o src/builtins.ts scripts/extract-functions.xq",
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "builtins": "basex -o packages/core/src/builtins.ts scripts/extract-functions.xq",
     "build:web": "node scripts/build-web.mjs",
     "clean": "node scripts/clean.mjs",
-    "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "typecheck": "node scripts/typecheck.mjs",
+    "version": "node scripts/version.mjs",
     "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
     "package:eclipse": "npm run typecheck && npm run build && node scripts/package-eclipse.mjs",
     "install:code": "npm run package && node scripts/install.mjs",
-    "test": "node esbuild.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test test/*.test.mts",
+    "test": "node scripts/build.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test \"packages/*/test/*.test.mts\" \"editors/*/test/*.test.mts\" \"test/*.test.mts\"",
     "grammar:update": "node scripts/grammar.mjs update",
     "grammar:generate": "node scripts/grammar.mjs generate"
   },
   "devDependencies": {
-    "@codemirror/language": "^6.12.4",
-    "@codemirror/lint": "^6.9.7",
-    "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.13",
     "@types/node": "^26.6.3",
-    "@types/vscode": "1.91.0",
     "@vscode/vsce": "^4.0.0",
-    "codemirror": "^6.0.2",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2",
-    "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.3.2"
-  },
-  "dependencies": {
-    "vscode-languageclient": "^10.1.2",
-    "vscode-languageserver": "^10.1.2",
-    "vscode-languageserver-textdocument": "^1.0.15"
+    "typescript": "^7.0.2"
   }
 }

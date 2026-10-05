@@ -4,8 +4,8 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { tokenTypes } from '../src/model.ts';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { tokenTypes } from '@basex/core';
 
 /** Minimal JSON-RPC client over stdio, talking to the bundled server (run `npm run build` first). */
 const emptyHome = mkdtempSync(join(tmpdir(), 'basex-lsp-home-'));   // so that the server does not see a real ~/basex
@@ -13,7 +13,7 @@ test.after(() => rmSync(emptyHome, { recursive: true, force: true }));
 
 /** Starts the server; `settings` is what it gets when it asks for the configuration. */
 function start(options: { settings?: object; env?: Record<string, string> } = {}) {
-  const p = spawn(process.execPath, ['out/server.js', '--stdio'], { env: { ...process.env, HOME: emptyHome, USERPROFILE: emptyHome, ...options.env } });
+  const p = spawn(process.execPath, [fileURLToPath(new URL('../out/server.cjs', import.meta.url)), '--stdio'], { env: { ...process.env, HOME: emptyHome, USERPROFILE: emptyHome, ...options.env } });
   const pending = new Map<number, (result: any) => void>();
   const notifications: { method: string; params: any }[] = [];
   const waiting: (() => void)[] = [];

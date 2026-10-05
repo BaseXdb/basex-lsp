@@ -5,8 +5,8 @@
       "name": "Run Extension",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--disable-extensions", "--extensionDevelopmentPath=${workspaceFolder}", "${workspaceFolder}"],
-      "outFiles": ["${workspaceFolder}/out/**/*.js"],
+      "args": ["--disable-extensions", "--extensionDevelopmentPath=${workspaceFolder}/editors/vscode", "${workspaceFolder}"],
+      "outFiles": ["${workspaceFolder}/editors/vscode/out/**/*.js"],
       "preLaunchTask": "build"
     }
   ]

@@ -6,13 +6,6 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": [
-      "node"
-    ],
     "allowImportingTsExtensions": true
-  },
-  "include": [
-    "src",
-    "test"
-  ]
+  }
 }

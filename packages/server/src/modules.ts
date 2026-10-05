@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Import, Literal } from './model.ts';
+import type { Import, Literal } from '@basex/core';
 import { isProvided, repoModule, repositories } from './repository.ts';
 
 /** A location as a URL: a native Windows path, which would look like a URI scheme, or a URI relative to `base`. */

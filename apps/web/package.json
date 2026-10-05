@@ -1,0 +1,16 @@
+{
+  "name": "@basex/web",
+  "version": "0.1.0-SNAPSHOT",
+  "private": true,
+  "description": "A playground: a CodeMirror 6 editor with the XQuery analysis, running in the browser.",
+  "license": "BSD-3-Clause AND Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@basex/core": "*",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "codemirror": "^6.0.2"
+  }
+}

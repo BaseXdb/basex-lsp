@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isProvided, repoModule, repositories, uriToPath, XQUERY_SUFFIXES } from '../src/repository.ts';
+import { isProvided, repoModule, repositories, uriToPath } from '../src/repository.ts';
 
 test('the path of a namespace in the repository follows the rule of BaseX', () => {
   assert.equal(uriToPath('http://basex.org/modules/foo'), 'org/basex/modules/foo');
@@ -96,18 +96,8 @@ test('a module is found by the path of its namespace and an XQuery suffix, in th
   assert.equal(repoModule('urn:n', []), undefined);
 });
 
-test('the extensions that the editors associate with XQuery are the suffixes of BaseX', () => {
-  const expected = XQUERY_SUFFIXES.map(suffix => suffix.slice(1));
-  const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
-  assert.deepEqual(manifest.contributes.languages[0].extensions.map((e: string) => e.slice(1)), expected);   // VS Code
-  const plugin = readFileSync('eclipse/plugin.xml', 'utf8');
-  assert.deepEqual(/file-extensions="([^"]*)"/.exec(plugin)![1].split(','), expected);                         // Eclipse
-  const readme = readFileSync('README.md', 'utf8');
-  assert.ok(readme.includes(`the extensions \`${XQUERY_SUFFIXES.join(' ')}\``), 'README lists the suffixes');
-});
-
-test('uriToPath gives what BaseX gives, for the URIs in test/uri2path.json (produced by running Strings.uri2path in Java)', () => {
-  const cases: [string, string][] = JSON.parse(readFileSync('test/uri2path.json', 'utf8'));
+test('uriToPath gives what BaseX gives, for the URIs in uri2path.json (produced by running Strings.uri2path in Java)', () => {
+  const cases: [string, string][] = JSON.parse(readFileSync(new URL('./uri2path.json', import.meta.url), 'utf8'));
   const differences = cases.filter(([uri, path]) => uriToPath(uri) !== path).map(([uri, path]) => `${JSON.stringify(uri)}: ${uriToPath(uri)} instead of ${path}`);
   assert.deepEqual(differences, []);
   assert.ok(cases.length > 50);

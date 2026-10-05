@@ -1,0 +1,85 @@
+{
+  "name": "basex-lsp",
+  "displayName": "BaseX",
+  "description": "BaseX XQuery language support",
+  "version": "0.1.0-SNAPSHOT",
+  "publisher": "basex",
+  "icon": "media/basex.png",
+  "license": "BSD-3-Clause AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://git.basex.io/basex-gmbh/basex-lsp"
+  },
+  "private": true,
+  "files": [
+    "out/client.js",
+    "out/server.js",
+    "language-configuration.json",
+    "syntaxes/xquery.tmLanguage.json",
+    "media/basex.png",
+    "LICENSE",
+    "package.json",
+    "out/README.vsix.md",
+    "LICENSES"
+  ],
+  "engines": {
+    "node": ">=22.7",
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:xquery"
+  ],
+  "main": "./out/client.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "xquery",
+        "aliases": [
+          "XQuery"
+        ],
+        "extensions": [
+          ".xq",
+          ".xqm",
+          ".xqy",
+          ".xql",
+          ".xqu",
+          ".xquery",
+          ".xpath"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[xquery]": {
+        "editor.semanticHighlighting.enabled": true,
+        "editor.links": false
+      }
+    },
+    "configuration": {
+      "title": "BaseX",
+      "properties": {
+        "basex.repository": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The repository of BaseX (its option `REPOPATH`), in which modules are looked up when an `import module` has no location hint. If empty, it is taken from the options file `.basex` of the BaseX home directory, or else the nearest folder `repo` next to the file or above it."
+        }
+      }
+    },
+    "grammars": [
+      {
+        "language": "xquery",
+        "scopeName": "source.xquery",
+        "path": "./syntaxes/xquery.tmLanguage.json"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/vscode": "1.91.0",
+    "vscode-languageclient": "^10.1.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.3.2"
+  }
+}

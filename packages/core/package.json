@@ -1,0 +1,11 @@
+{
+  "name": "@basex/core",
+  "version": "0.1.0-SNAPSHOT",
+  "private": true,
+  "description": "XQuery analysis on the REx parser: tokens, errors, declarations, completion. Free of Node and DOM: it runs anywhere.",
+  "license": "BSD-3-Clause AND Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

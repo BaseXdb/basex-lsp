@@ -5,8 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const eclipse = path.join(root, 'eclipse');
-// package.json has x.y.z-SNAPSHOT or x.y.z, the manifest x.y.z.qualifier. As Tycho does, a snapshot gets the UTC build time
+const eclipse = path.join(root, 'editors', 'eclipse');
+const assets = path.join(root, 'assets');
+// The root package.json has x.y.z-SNAPSHOT or x.y.z, the manifest x.y.z.qualifier. As Tycho does, a snapshot gets the UTC build time
 // as its qualifier (or $BUILD_QUALIFIER, for reproducible builds), and a release has none.
 const version = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
 const [, base, snapshot] = /^(\d+\.\d+\.\d+)(-SNAPSHOT)?$/.exec(version) ?? [];
@@ -36,14 +37,15 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} exited with ${result.status}`);
 }
 
-await stat(path.join(root, 'out', 'server.js'));
+const server = path.join(root, 'packages', 'server', 'out', 'server.cjs');
+await stat(server);
 const work = await mkdtemp(path.join(tmpdir(), 'basex-lsp-eclipse-'));
 try {
   const classes = path.join(work, 'classes');
   const serverDir = path.join(work, 'server');
   await mkdir(classes);
   await mkdir(serverDir);
-  await copyFile(path.join(root, 'out', 'server.js'), path.join(serverDir, 'server.js'));
+  await copyFile(server, path.join(serverDir, 'server.js'));
   const classpath = [pluginJar('org.eclipse.lsp4e'), pluginJar('org.eclipse.core.runtime'),
     pluginJar('org.eclipse.equinox.common')].join(path.delimiter);
   run(javaBin('javac'), ['--release', '17', '-classpath', classpath, '-d', classes,
@@ -56,7 +58,7 @@ try {
   await writeFile(manifestFile, manifest.replace(`Bundle-Version: ${base}.qualifier`, () => `Bundle-Version: ${bundleVersion}`));
   run(javaBin('jar'), ['--create', '--file', output, '--manifest', manifestFile,
     '-C', classes, '.', '-C', eclipse, 'plugin.xml', '-C', eclipse, 'syntaxes',
-    '-C', root, 'language-configuration.json', '-C', root, 'LICENSE', '-C', root, 'LICENSES', '-C', work, 'server']);
+    '-C', assets, 'language-configuration.json', '-C', root, 'LICENSE', '-C', root, 'LICENSES', '-C', work, 'server']);
   const entries = new Set(execFileSync(javaBin('jar'), ['--list', '--file', output],
     { encoding: 'utf8' }).trim().split(/\r?\n/));
   for (const entry of ['META-INF/MANIFEST.MF', 'plugin.xml',

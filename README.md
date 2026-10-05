@@ -1,4 +1,4 @@
-<img src="media/basex.svg" alt="BaseX" width="96" align="right">
+<img src="assets/media/basex.svg" alt="BaseX" width="96" align="right">
 
 # basex-lsp
 
@@ -31,7 +31,7 @@ repository, then in the Extensions view choose *...* → *Install from VSIX...*,
 `code --install-extension basex-lsp-<version>.vsix`. Reload the window.
 
 **Eclipse**: copy the plugin jar into the `dropins` folder. It needs LSP4E and TM4E, and Node.js 20 or later. See
-[eclipse/README.md](eclipse/README.md).
+[editors/eclipse/README.md](editors/eclipse/README.md).
 
 **Other editors**: see [below](#using-the-server-in-other-editors).
 

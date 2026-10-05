@@ -11,7 +11,7 @@ await onig.loadWASM(readFileSync(require.resolve('vscode-oniguruma/release/onig.
 const registry = new tm.Registry({
   onigLib: Promise.resolve({ createOnigScanner: p => new onig.OnigScanner(p), createOnigString: s => new onig.OnigString(s) }),
   loadGrammar: async scope => scope === 'source.xquery'
-    ? tm.parseRawGrammar(readFileSync('syntaxes/xquery.tmLanguage.json', 'utf8'), 'xquery.tmLanguage.json') : null,
+    ? tm.parseRawGrammar(readFileSync(new URL('../syntaxes/xquery.tmLanguage.json', import.meta.url), 'utf8'), 'xquery.tmLanguage.json') : null,
 });
 const grammar = (await registry.loadGrammarWithConfiguration('source.xquery', 1, {}))!;
 

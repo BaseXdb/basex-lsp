@@ -3,14 +3,13 @@ import {
   SemanticTokensBuilder, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { analyze } from './analysis.ts';
-import { tokenTypes, type Analysis, type Declaration, type Import, type Literal, type Occurrence } from './model.ts';
-import { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
+import {
+  analyze, tokenTypes, chooseFunction, declarationOf, occurrenceAt, referencesOf, builtinFor, declaredSignature, documentationOf,
+  hasFnFunction, signatureOf, callsAt, maskedOf, completionsAt,
+  type Analysis, type Declaration, type Import, type Literal, type Occurrence,
+} from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
-import { builtinFor, declaredSignature, documentationOf, hasFnFunction, signatureOf } from './functions.ts';
-import { callsAt, maskedOf } from './calls.ts';
-import { completionsAt } from './completion.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

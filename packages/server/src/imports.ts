@@ -1,6 +1,5 @@
-import type { Analysis, Occurrence } from './model.ts';
+import { chooseFunction, type Analysis, type Occurrence } from '@basex/core';
 import { importFiles } from './modules.ts';
-import { chooseFunction } from './navigate.ts';
 
 /** The declaration in an imported module that a use refers to; `module` is what `load` returned for the file. */
 export interface ImportedDeclaration<M> { uri: string; module: M; occurrence: Occurrence }

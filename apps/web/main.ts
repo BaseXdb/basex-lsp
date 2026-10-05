@@ -8,9 +8,7 @@ import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type Vi
 import { foldService } from '@codemirror/language';
 import { linter, lintGutter, type Diagnostic } from '@codemirror/lint';
 import { basicSetup } from 'codemirror';
-import { analyze } from '../src/analysis.ts';
-import { declarationOf, occurrenceAt, referencesOf } from '../src/navigate.ts';
-import { tokenTypes, type Analysis } from '../src/model.ts';
+import { analyze, declarationOf, occurrenceAt, referencesOf, tokenTypes, type Analysis } from '@basex/core';
 import { samples } from './samples.ts';
 
 /** The analysis of the text, and the colours that come from it. */

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { analyze } from '../src/analysis.ts';
+import { analyze } from '@basex/core';
 import { importedDeclaration } from '../src/imports.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));

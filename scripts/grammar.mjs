@@ -1,6 +1,6 @@
 // Usage: node scripts/grammar.mjs [update|generate]
 //   update    fetch the grammar from the REx repository, then generate
-//   generate  generate src/parser/XQuery.ts from grammar/*.ebnf (needs `rex` on PATH, or set REX)
+//   generate  generate packages/core/src/parser/XQuery.ts from grammar/*.ebnf (needs `rex` on PATH, or set REX)
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -14,5 +14,5 @@ if (mode === 'update') {
   writeFileSync(grammar, await res.text());
 } else if (mode !== 'generate') throw new Error(`unknown mode: ${mode}`);
 
-execFileSync(process.env.REX ?? 'rex', ['-glalr', '1', '-tree', '-typescript', '-name', 'XQuery', `../../${grammar}`],
-  { cwd: 'src/parser', stdio: 'inherit' });
+execFileSync(process.env.REX ?? 'rex', ['-glalr', '1', '-tree', '-typescript', '-name', 'XQuery', `../../../../${grammar}`],
+  { cwd: 'packages/core/src/parser', stdio: 'inherit' });
