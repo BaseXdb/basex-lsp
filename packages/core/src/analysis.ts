@@ -38,8 +38,8 @@ function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string,
   return { begin, end: begin + found.length, message: `Unexpected '${shown}'${hint}` };
 }
 
-/** The offsets at which the lines of the text begin. */
-function lineStartsOf(text: string): number[] {
+/** The offsets at which the lines of the text begin; a line break is a line feed, a carriage return and a line feed, or a lone carriage return. */
+export function lineStartsOf(text: string): number[] {
   const starts = [0];
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

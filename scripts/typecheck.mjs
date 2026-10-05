@@ -1,10 +1,10 @@
-// Type-checks every project. The configurations differ on purpose: the core has neither Node nor DOM types, the web app has DOM
-// but no Node types, the server and the tests have Node types.
+// Type-checks every project. The configurations differ on purpose: the core has neither Node nor DOM types, the web app and the CodeMirror
+// package have DOM but no Node types, the server and the tests have Node types.
 import { spawnSync } from 'node:child_process';
 
 const projects = [
   'packages/core', 'packages/core/test', 'packages/server', 'packages/server/test',
-  'editors/vscode', 'editors/vscode/test', 'apps/web',
+  'editors/vscode', 'editors/vscode/test', 'editors/codemirror', 'editors/codemirror/test', 'apps/web',
 ];
 let failed = false;
 for (const project of projects) {

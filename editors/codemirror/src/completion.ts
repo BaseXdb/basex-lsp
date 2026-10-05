@@ -1,0 +1,33 @@
+import { snippet, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { completionsAt, type Completion as Proposal } from '@basex/core';
+import { analysisField, analysisOf, maskedIn } from './analysis.ts';
+import { signatureDom } from './dom.ts';
+
+/** A call with a placeholder for each required parameter, as a snippet; undefined if the names cannot be a template. */
+function callTemplate(proposal: Proposal): string | undefined {
+  const { insert, parameters } = proposal;
+  if (!parameters || [insert, ...parameters].some(name => /[{}]/.test(name))) return undefined;   // `{}` delimit the fields
+  return `${insert}(${parameters.length ? parameters.map((p, i) => '${' + (i + 1) + ':$' + p + '}').join(', ') : '${}'})`;
+}
+
+function toCompletion(proposal: Proposal): Completion {
+  const template = callTemplate(proposal);
+  const { signature, documentation } = proposal;
+  return {
+    label: proposal.label,
+    type: proposal.kind,
+    boost: 4 - Number(proposal.sort),   // variables, then functions of the module, built-ins, keywords
+    ...(template ? { apply: snippet(template) } : {}),
+    ...(signature ? { info: () => signatureDom(signature, documentation) } : {}),
+  };
+}
+
+/** The proposals at the cursor: variables in scope, functions, and keywords. */
+export function completionSource(context: CompletionContext): CompletionResult | null {
+  const { state, pos } = context;
+  const found = completionsAt(state.doc.toString(), analysisOf(state), maskedIn(state), pos);
+  if (!found || (!context.explicit && found.begin === pos)) return null;   // nothing is typed yet: only on request
+  return { from: found.begin, options: found.items.map(toCompletion), validFor: /^[\p{L}\p{N}_.\-:$]*$/u };
+}
+
+export const completion = [analysisField];

@@ -4,12 +4,12 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, chooseFunction, declarationOf, occurrenceAt, referencesOf, builtinFor, declaredSignature, documentationOf,
-  hasFnFunction, signatureOf, callsAt, maskedOf, completionsAt,
+  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt,
   type Analysis, type Declaration, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
+import { snippetOf } from './snippet.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -164,32 +164,20 @@ connection.onDefinition(({ textDocument, position }) => {
   return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
 });
 
-/** The declaration in a module that is declared at a name occurrence. */
-const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin);
+/** The declaration of a function in another module, for the features that name it: hover and signature help. */
+const importedDeclarationOf = (doc: TextDocument, analysis: Analysis) => (use: Occurrence) => {
+  const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
+  return imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin);
+};
 
 connection.onHover(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
-  const analysis = analysisOf(doc), { occurrences } = analysis;
-  const i = occurrenceAt(occurrences, doc.offsetAt(position));
-  if (i < 0 || occurrences[i].kind !== 'function') return null;
-  const use = occurrences[i], range = rangeOf(doc, use.begin, use.end);
-  const declaration = declarationOf(occurrences, i);
-  let text: string | undefined, link: string | undefined;
-  if (declaration >= 0) {
-    const d = declarationAtName(analysis, occurrences[declaration]);
-    if (d) text = declaredSignature(d).label;
-  } else {
-    const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
-    const d = imported && declarationAtName(imported.module.analysis, imported.occurrence);
-    if (d) text = declaredSignature(d).label;
-    else {
-      const builtin = builtinFor(use, analysis.names);
-      if (builtin) { text = signatureOf(builtin).label; const url = documentationOf(builtin); if (url) link = `[Documentation](${url})`; }
-    }
-  }
-  if (text === undefined) return null;
-  return { range, contents: { kind: MarkupKind.Markdown, value: ['```xquery', text, '```', ...(link ? [link] : [])].join('\n') } };
+  const analysis = analysisOf(doc);
+  const hover = hoverAt(analysis, doc.offsetAt(position), importedDeclarationOf(doc, analysis));
+  if (!hover) return null;
+  const link = hover.documentation ? [`[Documentation](${hover.documentation})`] : [];
+  return { range: rangeOf(doc, hover.begin, hover.end), contents: { kind: MarkupKind.Markdown, value: ['```xquery', hover.signature, '```', ...link].join('\n') } };
 });
 
 connection.onCompletion(({ textDocument, position }) => {
@@ -199,50 +187,31 @@ connection.onCompletion(({ textDocument, position }) => {
   const found = completionsAt(doc.getText(), analysis, maskedOf(analysis, (line, character) => doc.offsetAt({ line, character })), offset);
   if (!found) return null;
   const range = rangeOf(doc, found.begin, offset);
-  return found.items.map(i => ({
-    label: i.label, kind: kinds[i.kind], detail: i.detail, sortText: i.sort,
-    documentation: i.documentation ? { kind: MarkupKind.Markdown, value: i.documentation } : undefined,
-    insertTextFormat: i.snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
-    textEdit: { range, newText: i.insert },
-  }));
+  return found.items.map(i => {
+    const snippet = snippetOf(i);
+    return {
+      label: i.label, kind: kinds[i.kind], sortText: i.sort,
+      documentation: i.signature ? { kind: MarkupKind.Markdown, value: ['```xquery', i.signature, '```', ...(i.documentation ? [`[Documentation](${i.documentation})`] : [])].join('\n') } : undefined,
+      insertTextFormat: snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+      textEdit: { range, newText: snippet ?? i.insert },
+    };
+  });
 });
 
 connection.onSignatureHelp(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
-  const analysis = analysisOf(doc), { names, occurrences } = analysis;
-  const masked = maskedOf(analysis, (line, character) => doc.offsetAt({ line, character }));
-  for (const call of callsAt(doc.getText(), masked, doc.offsetAt(position))) {   // innermost first: the first that is a known function
-    // the parser may not have seen the call, as it is incomplete: look the name up as if it were a use
-    // a call that the parser completed has its full number of arguments, the scan counts those up to the offset
-    const arguments_ = occurrences.find(o => !o.declaration && o.kind === 'function' && o.begin === call.begin)?.arity ?? call.arguments;
-    const use: Occurrence = { kind: 'function', name: call.name, begin: call.begin, end: call.begin + call.name.length, declaration: false, target: -1, arity: arguments_, scopeBegin: 0, scopeEnd: Infinity };
-    const fits = (d: Occurrence) => arguments_ >= d.required! && arguments_ <= d.arity!;
-    const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
-    let label: string | undefined, parameters: [number, number][] = [], documentation: string | undefined, variadic = false;   // documentation: the URL
-    const imported = declared ? undefined : importedDeclaration(use, analysis, doc.uri, loadModule, repository);
-    const found = declared && !(names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits(declared))
-      ? declarationAtName(analysis, declared) : imported && declarationAtName(imported.module.analysis, imported.occurrence);
-    if (found) {
-      ({ label, parameters } = declaredSignature(found, wrapSignatures));
-    } else {
-      const builtin = builtinFor(use, names);
-      if (!builtin) continue;
-      ({ label, parameters } = signatureOf(builtin, wrapSignatures));
-      variadic = !!builtin.variadic;
-      const url = documentationOf(builtin);
-      documentation = url;
-    }
-    const activeParameter = variadic ? Math.min(call.active, parameters.length - 1) : call.active;
-    return {
-      signatures: [{
-        label, parameters: parameters.map(p => ({ label: p })),
-        ...(documentation ? { documentation: markdownSignatures ? { kind: MarkupKind.Markdown, value: `[Documentation](${documentation})` } : `Documentation: ${documentation}` } : {}),
-      }],
-      activeSignature: 0, activeParameter,
-    };
-  }
-  return null;
+  const analysis = analysisOf(doc);
+  const help = signatureHelpAt(doc.getText(), analysis, doc.offsetAt(position), { wrap: wrapSignatures, imported: importedDeclarationOf(doc, analysis) });
+  if (!help) return null;
+  const url = help.documentation;
+  return {
+    signatures: [{
+      label: help.label, parameters: help.parameters.map(p => ({ label: p })),
+      ...(url ? { documentation: markdownSignatures ? { kind: MarkupKind.Markdown, value: `[Documentation](${url})` } : `Documentation: ${url}` } : {}),
+    }],
+    activeSignature: 0, activeParameter: help.active,
+  };
 });
 
 connection.onDocumentLinks(({ textDocument }) => {

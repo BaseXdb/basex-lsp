@@ -7,3 +7,6 @@ dist/
 /editors/vscode/media/
 /editors/vscode/LICENSE
 /editors/vscode/LICENSES
+/editors/codemirror/dist/
+/editors/codemirror/LICENSE
+/editors/codemirror/LICENSES

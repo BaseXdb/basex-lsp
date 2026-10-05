@@ -18,8 +18,12 @@ const rules: { folder: string; description: string; allowed: (specifier: string)
     allowed: s => s.startsWith('.') || s.startsWith('node:') || s === 'vscode' || s.startsWith('vscode-languageclient'),
   },
   {
-    folder: 'apps/web', description: 'the playground imports its own files, the core, and CodeMirror',
-    allowed: s => s.startsWith('.') || s === '@basex/core' || s === 'codemirror' || s.startsWith('@codemirror/'),
+    folder: 'editors/codemirror/src', description: 'the CodeMirror package imports its own files, the core, CodeMirror and Lezer',
+    allowed: s => s.startsWith('.') || s === '@basex/core' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
+  },
+  {
+    folder: 'apps/web', description: 'the playground imports its own files, the core, the CodeMirror package, and CodeMirror',
+    allowed: s => s.startsWith('.') || s === '@basex/core' || s === '@basex/codemirror-lang-xquery' || s === 'codemirror' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
   },
 ];
 

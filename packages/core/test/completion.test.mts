@@ -13,20 +13,6 @@ function complete(marked: string) {
   return found && { begin: found.begin, items: found.items, labels: found.items.map(i => i.label) };
 }
 
-/** What an editor inserts for a snippet: placeholders show their default, `$0` is the cursor, a backslash escapes. */
-function expand(snippet: string): string {
-  let out = '', depth = 0;
-  for (let i = 0; i < snippet.length; i++) {
-    const c = snippet[i];
-    if (c === '\\') out += snippet[++i];
-    else if (c === '$' && snippet[i + 1] === '{') { depth++; i += snippet.indexOf(':', i) - i; }   // `${n:`
-    else if (c === '$') i++;   // `$0`
-    else if (c === '}' && depth > 0) depth--;
-    else out += c;
-  }
-  return out;
-}
-
 test('variables in scope are proposed after $', () => {
   const found = complete('declare variable $global := 1;\nfor $x in (1, 2) let $y := 3 return $|');
   assert.deepEqual(found?.labels.sort(), ['$global', '$x', '$y']);
@@ -41,10 +27,11 @@ test('built-in functions: unprefixed for fn, prefixed for the modules of BaseX',
   assert.ok(labels.includes('abs') && !labels.includes('fn:abs'));
   const get = complete('get|')!.items.find(i => i.label === 'db:get')!;   // found by its local name
   assert.equal(get.kind, 'function');
-  assert.match(get.documentation!, /^```xquery\ndb:get\(/);   // the signature as in the hover
-  assert.match(get.documentation!, /Documentation/);
-  assert.equal(get.insert, 'db:get(${1:\\$database})$0');   // the required parameters
-  assert.equal(complete('pi|')!.items.find(i => i.label === 'math:pi')!.insert, 'math:pi($0)');
+  assert.match(get.signature!, /^db:get\(/);   // the signature, as in the hover
+  assert.match(get.documentation!, /^https:\/\/docs\.basex\.org\/.*#db:get$/);   // the link to the documentation
+  assert.equal(get.insert, 'db:get');
+  assert.deepEqual(get.parameters, ['database']);   // the required parameters
+  assert.deepEqual(complete('pi|')!.items.find(i => i.label === 'math:pi')!.parameters, []);
 });
 
 test('after a prefix, the functions of its namespace', () => {
@@ -60,8 +47,9 @@ test('after a prefix, the functions of its namespace', () => {
 test('functions of the module', () => {
   const found = complete('declare function local:f($a, $b := 1) { 1 };\nlocal:|')!;
   assert.deepEqual(found.labels, ['local:f']);
-  assert.equal(found.items[0].insert, 'local:f(${1:\\$a})$0');   // only the required parameters
-  assert.equal(found.items[0].documentation, '```xquery\nlocal:f($a, $b := 1)\n```');
+  assert.deepEqual(found.items[0].parameters, ['a']);   // only the required parameters
+  assert.equal(found.items[0].signature, 'local:f($a, $b := 1)');
+  assert.equal(found.items[0].documentation, undefined);   // no documentation page for a declared function
   assert.ok(complete('declare function local:g() { 1 };\ng|')!.labels.includes('local:g'));
 });
 
@@ -91,14 +79,13 @@ test('nothing is proposed where there is no code or no function', () => {
 test('qualified names in parameters, functions and variables', () => {
   // a parameter with a prefixed name keeps it whole in the snippet
   const prefixed = complete('declare namespace p = "urn:p"; declare function local:f($p:name, $q := 1) { 1 };\nlocal:|')!;
-  assert.equal(prefixed.items[0].insert, 'local:f(${1:\\$p:name})$0');
+  assert.deepEqual(prefixed.items[0].parameters, ['p:name']);
   const qualified = complete('declare function local:g($Q{urn:p}name) { 1 };\nlocal:|')!;
-  assert.equal(qualified.items[0].insert, 'local:g(${1:\\$Q{urn:p\\}name})$0');   // `}` is escaped in the placeholder
-  assert.equal(expand(qualified.items[0].insert), 'local:g($Q{urn:p}name)');
+  assert.deepEqual(qualified.items[0].parameters, ['Q{urn:p}name']);
   // a function named by URI is offered under the prefix of its namespace
   const named = complete('declare namespace p = "urn:p"; declare function Q{urn:p}f($a) { 1 };\np:|')!;
   assert.deepEqual(named.labels, ['p:f']);
-  assert.equal(named.items[0].insert, 'p:f(${1:\\$a})$0');
+  assert.deepEqual(named.items[0].parameters, ['a']);
   // variables with prefixed names are proposed after the colon
   const variables = complete('declare variable $p:name := 1;\ndeclare variable $other := 2;\n$p:|')!;
   assert.deepEqual(variables.labels, ['$p:name']);

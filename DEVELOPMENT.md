@@ -38,7 +38,8 @@ import only what the table says (the test `test/architecture.test.mts` checks it
 | `packages/server` | the LSP server and BaseX module resolution (file system, repositories); one bundle for VS Code and Eclipse | `core`, Node, `vscode-languageserver` |
 | `editors/vscode` | the VS Code extension: manifest, client, TextMate grammar | Node, `vscode`, `vscode-languageclient` |
 | `editors/eclipse` | the Eclipse plugin: file type, an empty TM4E grammar, the LSP4E launcher (Java) | |
-| `apps/web` | a playground: CodeMirror 6 with the analysis, in the browser | `core`, CodeMirror |
+| `editors/codemirror` | the CodeMirror 6 package (published as `@basex/codemirror-lang-xquery`): the language pack | `core`, CodeMirror, Lezer |
+| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, CodeMirror |
 | `assets/` | what editors share: `language-configuration.json`, the logo | |
 | `grammar/` | the EBNF grammar, copied from the REx repository | |
 | `scripts/` | build, packaging, grammar, versions | |
@@ -59,6 +60,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `navigate.ts` | name expansion, and resolving uses of variables, functions and types to their declarations in a module |
 | `functions.ts` | finds the built-in function of a call (by namespace and arity), and formats signatures |
 | `completion.ts` | the proposals at an offset: variables in scope, functions, keywords; works on the text before the offset |
+| `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
 | `calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
 | `builtins.ts` | the signatures and documentation links of the built-in functions: generated, do not edit |
 | `parser/XQuery.ts` | the generated parser: do not edit |
@@ -68,6 +70,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | File | Role |
 | --- | --- |
 | `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses |
+| `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
 | `imports.ts` | finds the declaration of a name in the modules of its imports |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `repository.ts` | the repositories of BaseX, its rule for the file of a namespace, and the modules BaseX provides |
@@ -92,6 +95,7 @@ npm run typecheck        # every package, with its own settings
 npm test                 # build, then the tests (node:test)
 npm run package          # typecheck + build + dist/basex-lsp-<version>.vsix
 npm run install:code     # package, then install the .vsix into VS Code (default profile)
+npm run package:codemirror # typecheck + build + dist/basex-codemirror-lang-xquery-<version>.tgz
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs ECLIPSE_HOME and a JDK)
 npm run build:web        # the playground: apps/web/out/index.html
 npm run version          # check that all manifests have the version of the root package.json
@@ -119,17 +123,40 @@ none. The VS Code Marketplace does not accept `-SNAPSHOT`: publishing pre-releas
 
 ## Playground
 
-`apps/web` is a CodeMirror 6 page that calls `analyze()` directly: highlighting, errors, folding, outline, occurrences,
-F12 / Ctrl-click go to definition. There is no server and no LSP; module and repository features need the file system and
-are not available. `npm run build:web` writes the page to `apps/web/out/`; open `index.html` there, or serve the folder
+`apps/web` is a page that uses the CodeMirror package: highlighting, errors, folding, completion, hover, signature help,
+occurrences, F12 / Ctrl-click go to definition, and an outline and status line from the analysis of the core. There is no
+server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the page to `apps/web/out/`; open `index.html` there, or serve the folder
 with any static server. On the default branch, the `pages` job of `.gitlab-ci.yml` publishes the page with GitLab Pages;
 the link is shown under Deploy > Environments ("prototype") and in the project information.
+
+## CodeMirror package
+
+`editors/codemirror` is the language pack: `xquery()` returns a `LanguageSupport`. The language is an `Language` with a flat
+tree: the syntax comes from the REx parser through the analysis of the core, which one state field (`analysis.ts`) computes
+once per change and all features share. One file per feature:
+
+| File | Role |
+| --- | --- |
+| `index.ts` | `xquery(config)`, `xqueryLanguage`, `XQueryConfig`: everything that the package exports, defined here, so that `index.d.ts` is self-contained |
+| `language.ts` | the `Language`, its data (comments, brackets), and the flat parser |
+| `highlight.ts` | a mark per token, with the class that the highlight style gives to the Lezer tag of the token type, plus `cm-xq-<type>` |
+| `lint.ts`, `fold.ts` | error marks (an ambiguity as information), folding |
+| `completion.ts`, `hover.ts`, `signature.ts`, `dom.ts` | the features of `help.ts` and `completionsAt` of the core, and the DOM of their tooltips |
+| `navigation.ts` | marks the uses of the name at the cursor, F12 and Ctrl-click |
+| `editing.ts` | closers for `(:`, `<!--` and the like, and indentation (adapted from codemirror-lang-xquery) |
+
+The build bundles it with esbuild into `dist/index.js` (ES module) and `dist/index.cjs`. The core is inlined, as it is not
+published; what CodeMirror provides stays external, as the peer dependencies that the host provides once. `index.d.ts` is
+emitted by the compiler from `index.ts`, and the build fails if it refers to anything but CodeMirror. `npm run
+package:codemirror` packs the `.tgz` that `npm publish` would upload and checks its contents. The test
+`test/codemirror-package.test.mts` checks that the bundles depend on the declared peers only and load in Node. The package name is
+a working name: choose the one to publish under when it is published.
 
 ## Packaging
 
 The `.vsix` contains what `files` in `editors/vscode/package.json` lists. The Marketplace page is the README, and `vsce`
 rejects SVG images there, so `scripts/package-vscode.mjs` packages a copy that uses the PNG logo, with the relative links
-pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests and builds the `.vsix` as an artifact; the Eclipse
+pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests and builds the `.vsix` and the CodeMirror `.tgz` as artifacts; the Eclipse
 plugin needs an Eclipse installation and is built by hand.
 
 ## Tests

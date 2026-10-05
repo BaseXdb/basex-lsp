@@ -1,0 +1,48 @@
+{
+  "name": "@basex/codemirror-lang-xquery",
+  "version": "0.1.0-SNAPSHOT",
+  "description": "BaseX XQuery language pack for CodeMirror 6: colours, errors, folding, completion, hover and signature help from the exact REx parser of BaseX",
+  "keywords": ["codemirror", "xquery", "basex", "language", "editor"],
+  "license": "BSD-3-Clause AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://git.basex.io/basex-gmbh/basex-lsp"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "LICENSES"
+  ],
+  "peerDependencies": {
+    "@codemirror/autocomplete": "^6.0.0",
+    "@codemirror/language": "^6.0.0",
+    "@codemirror/lint": "^6.0.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@lezer/common": "^1.0.0",
+    "@lezer/highlight": "^1.0.0"
+  },
+  "devDependencies": {
+    "@basex/core": "*",
+    "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "@lezer/common": "^1.5.3",
+    "@lezer/highlight": "^1.2.5"
+  }
+}

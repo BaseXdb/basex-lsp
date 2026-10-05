@@ -15,6 +15,9 @@ export type { Call } from './calls.ts';
 export { completionsAt } from './completion.ts';
 export type { Completion, Completions } from './completion.ts';
 
+export { hoverAt, signatureHelpAt } from './help.ts';
+export type { Hover, Imported, SignatureHelp } from './help.ts';
+
 export { builtinFor, builtinsIn, declaredSignature, documentationOf, hasFnFunction, layout, signatureOf } from './functions.ts';
 export type { Layout } from './functions.ts';
 export type { Builtin } from './builtins.ts';

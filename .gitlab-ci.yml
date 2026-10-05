@@ -1,4 +1,4 @@
-# Tests basex-lsp and builds the VS Code package. The Eclipse plugin needs an Eclipse installation: it is built by hand
+# Tests basex-lsp and builds the VS Code and the CodeMirror packages. The Eclipse plugin needs an Eclipse installation: it is built by hand
 # (see DEVELOPMENT.md).
 
 default:
@@ -29,10 +29,12 @@ package:
   script:
     - npm ci
     - npm run package
+    - npm run package:codemirror
   artifacts:
-    name: "basex-lsp-vsix-$CI_COMMIT_SHORT_SHA"
+    name: "basex-lsp-packages-$CI_COMMIT_SHORT_SHA"
     paths:
       - dist/*.vsix
+      - dist/*.tgz
     expire_in: 30 days
 
 # Publishes the playground (apps/web/) with GitLab Pages: the job must be named "pages", its artifact is the "public" folder.

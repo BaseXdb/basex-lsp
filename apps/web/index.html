@@ -41,12 +41,7 @@
   .cm-gutters { background: var(--panel); color: var(--muted); border-right: 1px solid var(--line); }
   .cm-activeLine, .cm-activeLineGutter { background: color-mix(in srgb, var(--accent) 8%, transparent); }
   .cm-cursor { border-left-color: var(--fg); }
-  .occurrence { background: var(--mark); border-radius: 2px; }
-  .tok-keyword { color: var(--keyword); } .tok-string { color: var(--string); } .tok-number { color: var(--number); }
-  .tok-operator { color: var(--operator); } .tok-comment { color: var(--comment); font-style: italic; } .tok-regexp { color: var(--regexp); }
-  .tok-decorator { color: var(--decorator); } .tok-variable { color: var(--variable); } .tok-function { color: var(--function); }
-  .tok-method { color: var(--method); } .tok-parameter { color: var(--parameter); } .tok-namespace { color: var(--namespace); }
-  .tok-type { color: var(--type); } .tok-class { color: var(--class); } .tok-property { color: var(--property); } .tok-enumMember { color: var(--enumMember); }
+  .cm-xq-occurrence { background: var(--mark); border-radius: 2px; }
   @media (max-width: 640px) { aside { display: none; } }
 </style>
 </head>
@@ -62,7 +57,7 @@
 </main>
 <footer>
   <span id="status"></span>
-  <span>F12 or Ctrl-click: go to definition. The cursor marks the uses of a name.</span>
+  <span>F12 or Ctrl-click: go to definition. Ctrl-Space: completion. Hover on a call, or type its arguments: signature.</span>
 </footer>
 <script src="main.js"></script>
 </body>

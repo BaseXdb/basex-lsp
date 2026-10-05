@@ -1,0 +1,47 @@
+import { Prec } from '@codemirror/state';
+import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { declarationOf, occurrenceAt, referencesOf } from '@basex/core';
+import { analysisField, analysisOf } from './analysis.ts';
+
+/** The ranges of the declaration of the name at an offset, and of all its uses, in text order. */
+export function occurrencesAt(view: EditorView, pos: number): [number, number][] {
+  const { occurrences } = analysisOf(view.state);
+  const at = occurrenceAt(occurrences, pos);
+  const declaration = at < 0 ? -1 : declarationOf(occurrences, at);
+  return declaration < 0 ? [] : referencesOf(occurrences, declaration, true).map(i => [occurrences[i].begin, occurrences[i].end]);
+}
+
+const occurrenceMark = Decoration.mark({ class: 'cm-xq-occurrence' });
+
+/** The declaration of the name at the cursor, and all its uses, are marked. */
+const occurrences = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(view: EditorView) { this.decorations = this.build(view); }
+  update(update: ViewUpdate) { if (update.docChanged || update.selectionSet) this.decorations = this.build(update.view); }
+  build(view: EditorView): DecorationSet {
+    return Decoration.set(occurrencesAt(view, view.state.selection.main.head).map(([from, to]) => occurrenceMark.range(from, to)), true);
+  }
+}, { decorations: plugin => plugin.decorations });
+
+/** Selects the declaration of the name at a position (by default the cursor), if the name is declared in the document. */
+export function goToDefinition(view: EditorView, pos = view.state.selection.main.head): boolean {
+  const { occurrences: all } = analysisOf(view.state);
+  const at = occurrenceAt(all, pos);
+  const declaration = at < 0 ? -1 : declarationOf(all, at);
+  if (declaration < 0) return false;
+  view.dispatch({ selection: { anchor: all[declaration].begin, head: all[declaration].end }, scrollIntoView: true });
+  return true;
+}
+
+/** Occurrences are marked, and F12 or Ctrl-click (Cmd-click) goes to the definition. */
+export const navigation = [
+  analysisField, occurrences,
+  Prec.high(keymap.of([{ key: 'F12', run: view => goToDefinition(view) }])),
+  EditorView.domEventHandlers({
+    mousedown(event, view) {
+      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      if ((event.ctrlKey || event.metaKey) && pos !== null && goToDefinition(view, pos)) { event.preventDefault(); return true; }
+      return false;
+    },
+  }),
+];

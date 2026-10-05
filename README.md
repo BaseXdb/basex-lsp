@@ -33,6 +33,9 @@ repository, then in the Extensions view choose *...* → *Install from VSIX...*,
 **Eclipse**: copy the plugin jar into the `dropins` folder. It needs LSP4E and TM4E, and Node.js 20 or later. See
 [editors/eclipse/README.md](editors/eclipse/README.md).
 
+**CodeMirror 6** (web editors): the package `@basex/codemirror-lang-xquery`, `basex-codemirror-lang-xquery-<version>.tgz` in the artifacts of the
+build pipeline, has the same analysis in the browser, without a server. See [editors/codemirror/README.md](editors/codemirror/README.md).
+
 **Other editors**: see [below](#using-the-server-in-other-editors).
 
 ## Settings
