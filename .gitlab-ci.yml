@@ -1,5 +1,4 @@
-# Tests basex-lsp and builds the VS Code and the CodeMirror packages, each in a job of its own. The Eclipse plugin needs an
-# Eclipse installation: it is built by hand (see DEVELOPMENT.md).
+# Tests basex-lsp and builds the VS Code, the CodeMirror and the Eclipse packages, each in a job of its own.
 
 default:
   image: node:22   # the tests need Node 22.7 or later
@@ -45,6 +44,20 @@ package:codemirror:
     name: "basex-codemirror-lang-xquery-$CI_COMMIT_SHORT_SHA"
     paths:
       - dist/*.tgz
+    expire_in: 30 days
+
+package:eclipse:
+  stage: package
+  script:
+    # the plugin is compiled with a JDK (17 or later) against jars that are downloaded, not an Eclipse installation
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jdk-headless
+    - npm ci
+    - npm run eclipse:libs
+    - npm run package:eclipse
+  artifacts:
+    name: "basex-lsp-eclipse-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/*.jar
     expire_in: 30 days
 
 # Publishes the playground (apps/web/) with GitLab Pages: the job must be named "pages", its artifact is the "public" folder.

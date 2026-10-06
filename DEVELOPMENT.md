@@ -84,8 +84,9 @@ boundaries as well: the core is compiled without Node and DOM types.
 - **Node.js 22.7 or later** for development: the tests run TypeScript directly (`--experimental-transform-types`). The
   bundled server itself only needs Node 20.
 - **REx** (`rex` on the PATH, or set `REX`) only to regenerate the parser. The generated parser is committed.
-- **A JDK 17 or later and an Eclipse installation** (with LSP4E and TM4E, `ECLIPSE_HOME`) only to build the Eclipse
-  plugin.
+- **A JDK 17 or later** only to build the Eclipse plugin, and the jars that it is compiled against: `npm run eclipse:libs` downloads
+  them, pinned and checked (LSP4E from the repository of an Eclipse release, the platform jars from Maven Central; see the script to move to
+  another release), or `ECLIPSE_HOME` names an Eclipse installation.
 
 ## Commands
 
@@ -98,7 +99,8 @@ npm test                 # build, then the tests (node:test)
 npm run package          # typecheck + build + dist/basex-lsp-<version>.vsix
 npm run install:code     # package, then install the .vsix into VS Code (default profile)
 npm run package:codemirror # typecheck + build + dist/basex-codemirror-lang-xquery-<version>.tgz
-npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs ECLIPSE_HOME and a JDK)
+npm run eclipse:libs     # download the jars that the Eclipse plugin is compiled against, into out/eclipse-libs
+npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs a JDK, and those jars or ECLIPSE_HOME)
 npm run build:web        # the playground: apps/web/out/index.html
 npm run version          # check that all manifests have the version of the root package.json
 npm run version set 0.2.0  # set the version everywhere
@@ -160,8 +162,8 @@ The `.vsix` contains what `files` in `editors/vscode/package.json` lists. The Ma
 rejects SVG images there, so `scripts/package-vscode.mjs` packages a copy that uses the PNG logo, with the relative links
 pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests, and builds the `.vsix` (job `package:vscode`) and the CodeMirror `.tgz` (job
 `package:codemirror`) as artifacts, each with its own download in the pipeline (the latest on `main`:
-`<project>/-/jobs/artifacts/main/download?job=package:vscode`); the Eclipse
-plugin needs an Eclipse installation and is built by hand.
+`<project>/-/jobs/artifacts/main/download?job=package:vscode`) and the Eclipse jar (job
+`package:eclipse`, which installs a JDK and downloads the jars the plugin is compiled against).
 
 ## Tests
 

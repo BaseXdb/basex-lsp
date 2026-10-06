@@ -1,9 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readdir, readFile, writeFile, copyFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseGrammar } from './eclipse-grammar.mjs';
+import { JARS } from './eclipse-libs.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const eclipse = path.join(root, 'editors', 'eclipse');
@@ -18,11 +20,19 @@ if (!manifest.split(/\r?\n/).includes(`Bundle-Version: ${base}.qualifier`)) thro
 const qualifier = process.env.BUILD_QUALIFIER ?? new Date().toISOString().replace(/\D/g, '').slice(0, 12);
 const bundleVersion = snapshot ? `${base}.${qualifier}` : base;
 
-const eclipseHome = process.env.ECLIPSE_HOME;
-if (!eclipseHome) throw new Error('Set ECLIPSE_HOME to your Eclipse installation directory');
+// The plugin is compiled against jars of LSP4E and the Eclipse platform: those of an Eclipse installation (ECLIPSE_HOME), or else the ones
+// that `npm run eclipse:libs` downloads, which need no installation.
+const downloaded = path.join(root, 'out', 'eclipse-libs');
+const eclipseHome = process.env.ECLIPSE_HOME ?? (existsSync(path.join(downloaded, 'plugins')) ? downloaded : undefined);
+const fromDownload = !process.env.ECLIPSE_HOME;   // then exactly the jars that were downloaded and checked; in an installation, the newest of each
+if (!eclipseHome) throw new Error('Set ECLIPSE_HOME to your Eclipse installation directory, or run npm run eclipse:libs to download what is needed');
 const plugins = path.join(eclipseHome, 'plugins');
 const installed = await readdir(plugins);
 function pluginJar(id) {
+  if (fromDownload) {
+    if (!installed.includes(JARS[id])) throw new Error(`${JARS[id]} is missing in ${plugins}: run npm run eclipse:libs`);
+    return path.join(plugins, JARS[id]);
+  }
   const matches = installed.filter(name => name.startsWith(`${id}_`) && name.endsWith('.jar'));
   matches.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   if (!matches.length) throw new Error(`Required Eclipse plugin is missing: ${id}`);

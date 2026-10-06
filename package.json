@@ -24,6 +24,7 @@
     "version": "node scripts/version.mjs",
     "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
     "package:codemirror": "npm run typecheck && npm run build && node scripts/package-codemirror.mjs",
+    "eclipse:libs": "node scripts/fetch-eclipse-libs.mjs",
     "package:eclipse": "npm run typecheck && npm run build && node scripts/package-eclipse.mjs",
     "install:code": "npm run package && node scripts/install.mjs",
     "test": "node scripts/build.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test \"packages/*/test/*.test.mts\" \"editors/*/test/*.test.mts\" \"test/*.test.mts\"",
