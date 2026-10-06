@@ -65,6 +65,36 @@ test('keywords', () => {
   assert.equal(complete('ret|')!.items.find(i => i.label === 'return')!.kind, 'keyword');
 });
 
+test('keywords: only those that the parser accepts at the offset, if it can tell', () => {
+  const keywords = (marked: string) => complete(marked)!.items.filter(i => i.kind === 'keyword').map(i => i.label);
+  assert.deepEqual(keywords('if (1) |'), ['then']);
+  assert.deepEqual(keywords('1 instance |'), ['of']);
+  const quantified = keywords('some $x in 1 |');
+  assert.ok(quantified.includes('satisfies') && quantified.includes('and') && !quantified.includes('then') && !quantified.includes('catch'));
+  const clause = keywords('for $x in 1 |');
+  assert.ok(clause.includes('return') && clause.includes('where') && clause.includes('and') && !clause.includes('then'), 'what follows an expression in a clause');
+  assert.ok(keywords('1 + |').length > 150, 'where an expression starts, nearly every keyword is a name as well');
+  // a word that is a keyword and a name is read as a name, so that the parser cannot tell what follows; and an error before the offset spoils it too
+  assert.ok(keywords('declare |').includes('variable') && keywords('import |').includes('module'));
+  assert.ok(keywords(') ) |').includes('return'));
+  // only the declaration of the cursor, or the body of a main module, is parsed
+  assert.deepEqual(keywords(['declare variable $v := 1;', 'declare function local:g() { 1 };', 'if (1) |'].join(String.fromCharCode(10))), ['then']);
+  assert.deepEqual(keywords(['declare variable $v := 1;', '', '  1 instance |'].join(String.fromCharCode(10))), ['of']);
+  assert.ok(keywords(`declare function local:f() { ${'1, '.repeat(30000)}if (1) | };`).length > 150, 'too long to be parsed: everything is proposed');
+});
+
+test('no functions and variables where the parser accepts no name or $', () => {
+  const kinds = (marked: string) => [...new Set(complete(marked)?.items.map(i => i.kind))];
+  assert.deepEqual(kinds('if (1) |'), ['keyword']);
+  assert.deepEqual(kinds('1 instance |'), ['keyword']);
+  assert.deepEqual(kinds('for $x in 1 |'), ['keyword']);   // after an expression: operators and clauses
+  assert.equal(complete('declare variable $v := 1; if (1) $|'), undefined);   // no variable can start here
+  assert.equal(complete('if (1) math:|'), undefined);   // nor a prefixed function
+  assert.ok(kinds('1 + |').includes('function') && kinds('1 + |').includes('keyword'));
+  assert.deepEqual(complete('let $x := 1 return $|')?.labels, ['$x']);   // where one can
+  assert.ok(kinds('declare |').includes('function'), 'where the parser cannot tell, everything is proposed');
+});
+
 test('nothing is proposed where there is no code or no function', () => {
   assert.equal(complete('"ab|c"'), undefined);
   assert.equal(complete('(: ab| :)'), undefined);

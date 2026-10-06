@@ -20,6 +20,44 @@ export interface Completions { begin: number; items: Completion[] }
 
 const KEYWORDS = [...new Set(XQuery.Parser.TOKEN.filter(t => /^'[A-Za-z][A-Za-z-]*'$/.test(t)).map(t => t.slice(1, -1)))].sort();
 
+/** The longest text that is parsed to find out what may follow, as that takes time in proportion: about 1 ms per 1000 characters. */
+const PROBE_LIMIT = 64_000;
+
+const SUB = String.fromCharCode(26);   // no token starts with it: the lexer fails there
+
+/**
+ * The tokens that the parser accepts after a text (as the generated parser names them), or `undefined` if that cannot be told. The parser is made to fail at a
+ * character that no token starts with (SUB), which reports the tokens that its state accepts: too many rather than too few, as the
+ * states of an LALR parser merge the lookaheads of all their contexts. But a word that is a keyword and also a name (`declare`,
+ * `import`, `order`) is read as a name, and the state after it knows nothing of the keywords that may follow, so nothing is told then.
+ */
+export function expectedTokens(prefix: string): Set<string> | undefined {
+  const parser = new XQuery.Parser(prefix + SUB, { reset() {}, terminal() {}, nonterminal() {} });
+  try {
+    parser.parse_Module();
+  } catch (e) {
+    if (!(e instanceof XQuery.ParseException)) throw e;
+    if (e.getBegin() !== prefix.length || e.getExpected() >= 0) return undefined;   // an error before the end, or one that is no lexical error
+    const tokens = new Set(parser.getExpectedTokenSet(e));
+    const word = /([A-Za-z][\w.-]*)\s*$/.exec(prefix)?.[1];
+    if (word && KEYWORDS.includes(word) && tokens.has("'+'")) return undefined;   // read as a name: an operator may follow
+    return tokens;
+  }
+  return undefined;
+}
+
+/**
+ * Where to start parsing to find out what may follow at an offset: at the declaration of the prolog that contains it, or behind
+ * the last one before it, as every declaration begins a module and what is accepted in it does not depend on those before it.
+ */
+function probeStart(text: string, declarations: Declaration[], offset: number): number {
+  let last: Declaration | undefined;
+  for (const d of declarations) if (d.begin < offset && (!last || d.begin > last.begin)) last = d;
+  if (!last || offset <= last.end) return last?.begin ?? 0;
+  const semicolon = text[last.end - 1] === ';' ? last.end - 1 : text.indexOf(';', last.end);
+  return semicolon >= 0 && semicolon < offset ? semicolon + 1 : last.begin;
+}
+
 const NAME = '[\\p{L}_][\\p{L}\\p{N}_.\\-]*';
 const WORD = new RegExp(`(\\$?)(${NAME})?(:(${NAME})?)?$`, 'u');
 
@@ -43,8 +81,13 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   if (/[/@<]$/.test(text.slice(0, begin)) || (!first && colon)) return undefined;   // names of nodes, and `::`
   const { names, occurrences, declarations } = analysis;
   const items: Completion[] = [];
+  // what may start here, if the parser can tell: no variable where no `$` is accepted, and no function where no name is
+  const from = probeStart(text, declarations, begin);
+  const expected = begin - from > PROBE_LIMIT ? undefined : expectedTokens(text.slice(from, begin));
+  const nameAllowed = !expected || expected.has('NonKeywordQName') || expected.has('URIQualifiedName');
 
   if (dollar) {
+    if (expected && !expected.has("'$'")) return undefined;
     const seen = new Map<string, Occurrence>();
     for (const o of occurrences) {
       if (o.declaration && o.kind === 'variable' && o.scopeBegin <= offset && offset <= o.scopeEnd) seen.set(o.name, o);   // the innermost wins
@@ -72,6 +115,7 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   const use = (name: string): Occurrence => ({ kind: 'function', name, begin: 0, end: 0, declaration: false, target: -1, scopeBegin: 0, scopeEnd: Infinity });
 
   if (colon) {   // a prefix: the functions of its namespace
+    if (!nameAllowed) return undefined;
     const uri = names.namespace(use(`${first}:x`)) ?? NAMESPACES[first!];   // BaseX binds the prefixes of its modules
     if (uri === undefined) return undefined;
     for (const d of functionDeclarations) {
@@ -83,14 +127,14 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   }
 
   const typed = (first ?? '').toLowerCase();
-  for (const d of functionDeclarations) declared(d.name, d);
+  if (nameAllowed) for (const d of functionDeclarations) declared(d.name, d);
   const unprefixed = names.fallsBackToFn(use('x')) ? NAMESPACES.fn : names.namespace(use('x'));   // where unprefixed calls go
-  for (const [prefix, uri] of Object.entries(NAMESPACES)) {
+  for (const [prefix, uri] of nameAllowed ? Object.entries(NAMESPACES) : []) {
     for (const b of builtinsIn(uri)) {
       if (uri === unprefixed) builtin(localOf(b.name), b, '2');
       else if (prefix !== 'fn') builtin(b.name, b, '3');
     }
   }
-  for (const k of KEYWORDS) items.push({ label: k, kind: 'keyword', insert: k, sort: '4' });
+  for (const k of KEYWORDS) if (!expected || expected.has(`'${k}'`)) items.push({ label: k, kind: 'keyword', insert: k, sort: '4' });
   return { begin, items: items.filter(i => i.label.toLowerCase().includes(typed)) };
 }

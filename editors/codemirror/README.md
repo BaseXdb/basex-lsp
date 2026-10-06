@@ -13,7 +13,7 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
   read unambiguously is shown as an information and not as an error.
 - **Folding** of multi-line expressions, constructors and comments.
 - **Completion** of variables in scope (after `$`), functions declared in the document, the built-in functions of BaseX
-  (unprefixed for `fn`, prefixed for its modules, and the functions of a namespace after its prefix) and keywords. A function is
+  (unprefixed for `fn`, prefixed for its modules, and the functions of a namespace after its prefix) and keywords, only what the parser accepts at the cursor where it can tell (no variables or functions where no `$` or name may start). A function is
   inserted with its required parameters as placeholders.
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions. For a function that is
   declared in the document, it shows the line of its definition as a link that selects the declaration.
