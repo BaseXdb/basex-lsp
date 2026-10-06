@@ -158,7 +158,9 @@ a working name: choose the one to publish under when it is published.
 
 The `.vsix` contains what `files` in `editors/vscode/package.json` lists. The Marketplace page is the README, and `vsce`
 rejects SVG images there, so `scripts/package-vscode.mjs` packages a copy that uses the PNG logo, with the relative links
-pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests and builds the `.vsix` and the CodeMirror `.tgz` as artifacts; the Eclipse
+pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests, and builds the `.vsix` (job `package:vscode`) and the CodeMirror `.tgz` (job
+`package:codemirror`) as artifacts, each with its own download in the pipeline (the latest on `main`:
+`<project>/-/jobs/artifacts/main/download?job=package:vscode`); the Eclipse
 plugin needs an Eclipse installation and is built by hand.
 
 ## Tests
