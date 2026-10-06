@@ -1,5 +1,6 @@
 import type { Classifier } from './classify.ts';
 import { builtinsByKey, builtinsIn } from './functions.ts';
+import { mayBeJavaClass } from './java.ts';
 import { PREDECLARED_URIS } from './navigate.ts';
 import { isBuiltInType } from './types.ts';
 import type { Analysis, Occurrence, Problem } from './model.ts';
@@ -9,7 +10,7 @@ const LOCAL = 'http://www.w3.org/2005/xquery-local-functions';
 const ERR = 'http://www.w3.org/2005/xqt-errors';
 
 /** What the classifier has found out about the module besides the analysis. */
-export type Facts = Pick<Classifier, 'prefixes' | 'elementNamespaces' | 'schemas' | 'annotations' | 'elementDefaults'>;
+export type Facts = Pick<Classifier, 'prefixes' | 'elementNamespaces' | 'schemas' | 'annotations' | 'elementDefaults' | 'library'>;
 
 /** The text of the allowed arities, as BaseX words it: `1`, `1 or 2`, `1-3`, `at least 2`; a negative arity is a minimum. */
 export function arityText(arities: number[]): string {
@@ -49,6 +50,11 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   const { occurrences, names, imports } = analysis;
   const problems: Problem[] = [];
   // the modules of BaseX are known here; the namespaces of the other imports are for the language server to look at
+  // a namespace that BaseX may take for the name of a Java class (`java.util.Random`, `http://lang.java/String`) has functions that are not known here;
+  // not so the namespace of the module itself, nor one in which the module declares functions or types: BaseX looks at these first, and it is no class that was meant
+  const own = facts.library ? analysis.declarations.find(d => d.kind === 'module')?.detail : undefined;
+  const declaredUris = new Set(occurrences.filter(o => o.declaration && o.kind !== 'variable').map(o => names.namespace(o)));
+  const mayBeJava = (uri: string) => uri !== own && !declaredUris.has(uri) && !PREDECLARED_URIS.has(uri) && mayBeJavaClass(uri);   // BaseX leaves its own namespaces to itself
   const importedUris = new Set(imports.map(i => i.namespace.text).filter(uri => !PREDECLARED_URIS.has(uri)));
 
   // XPST0081: a prefix that is not bound, neither by the prolog nor by an enclosing direct element
@@ -85,8 +91,7 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   for (const o of occurrences) {
     if (o.kind !== 'function' || o.declaration || hasUnbound(o) || unjudged(o)) continue;
     const uri = namespace(o);
-    // a namespace without a scheme (`java.util.Random`, `de/bottlecaps/Parser`) may be the name of a Java class, whose functions are not known here
-    if (uri !== undefined && (!uri.includes(':') || uri.startsWith('java:') || importedUris.has(uri) || (PREDECLARED_URIS.has(uri) && uri !== LOCAL && builtinsIn(uri).length === 0))) continue;
+    if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri) || (PREDECLARED_URIS.has(uri) && uri !== LOCAL && builtinsIn(uri).length === 0))) continue;
     // an unprefixed name is looked up in no namespace first, and then in `fn`
     const keys = [key(o)];
     if (names.fallsBackToFn(o)) keys.push(`function {${FN}}${o.name}`);
@@ -110,7 +115,7 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
     if (o.kind !== 'type' || o.declaration || hasUnbound(o) || unjudged(o) || facts.schemas) continue;
     if (facts.annotations.some(a => a.begin <= o.begin && o.end <= a.end)) continue;   // a type annotation: another error in BaseX, and a schema type that it cannot know
     const uri = namespace(o);
-    if (uri !== undefined && (!uri.includes(':') || uri.startsWith('java:') || importedUris.has(uri))) continue;   // as for functions
+    if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri))) continue;   // as for functions
     if (declaredTypes.has(key(o)) || (uri !== undefined && isBuiltInType(uri, o.name.slice(o.name.lastIndexOf(':') + 1).replace(/^.*}/, '')))) continue;
     problems.push(unknownType(o));
   }

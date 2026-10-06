@@ -93,6 +93,11 @@ test('imported names that the modules do not declare are problems', () => {
   assert.deepEqual(importProblems(head + 'abs(1), $y'), ['XPST0008 Undeclared variable: $y.']);   // the module itself is still judged
 });
 
+test('a namespace without a scheme is judged as well once the module is found: it may not be a Java class then', () => {
+  const files = { 'p.xqm': 'module namespace p = "de/p"; declare function p:f() { 1 };' };
+  assert.deepEqual(importProblems('import module namespace q = "de/p" at "lib/p.xqm"; q:f(), q:nope()', files), ['XPST0017 Unknown function: q:nope.']);
+});
+
 test('imported names are not judged where the modules cannot be read, or are not correct', () => {
   assert.deepEqual(importProblems('import module namespace y = "urn:gone" at "lib/gone.xqm";\ny:f(), $y:v'), []);   // no such file
   assert.deepEqual(importProblems('import module namespace y = "urn:gone";\ny:f()'), []);   // not found in a repository

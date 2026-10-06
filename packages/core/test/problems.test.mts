@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analysis.ts';
+import { mayBeJavaClass } from '../src/java.ts';
 import { arityText } from '../src/problems.ts';
 
 /** The problems of a text, as `code message` and the text they mark. */
@@ -37,15 +38,15 @@ test('XPST0017: a function that is not there, and one with another number of arg
   assert.deepEqual(problems('foo()'), ['XPST0017 Unknown function: foo. [foo]']);
   assert.deepEqual(problems('fn:foo(1)'), ['XPST0017 Unknown function: fn:foo. [fn:foo]']);
   assert.deepEqual(problems('db:nope(1)'), ['XPST0017 Unknown function: db:nope. [db:nope]']);
-  assert.deepEqual(problems('declare namespace p = "urn:p"; p:f()'), ['XPST0017 Unknown function: p:f. [p:f]']);
-  assert.deepEqual(problems('Q{urn:x}f()'), ['XPST0017 Unknown function: Q{urn:x}f. [Q{urn:x}f]']);
+  assert.deepEqual(problems('declare namespace p = "urn:x-y:p"; p:f()'), ['XPST0017 Unknown function: p:f. [p:f]']);
+  assert.deepEqual(problems('Q{urn:x-y:x}f()'), ['XPST0017 Unknown function: Q{urn:x-y:x}f. [Q{urn:x-y:x}f]']);
   assert.deepEqual(problems('local:f()'), ['XPST0017 Unknown function: local:f. [local:f]']);
   assert.deepEqual(problems('abs()'), ['XPST0017 abs: 0 arguments supplied, 1 expected. [abs]']);
   assert.deepEqual(problems('deep-equal(1)'), ['XPST0017 deep-equal: 1 argument supplied, 2 or 3 expected. [deep-equal]']);
   assert.deepEqual(problems('declare function local:f($a) { $a }; local:f(1, 2)'), ['XPST0017 local:f: 2 arguments supplied, 1 expected. [local:f]']);
   assert.deepEqual(problems('abs#2'), ['XPST0017 abs: Arity 2 supplied, 1 expected. [abs]']);   // a reference has an arity, not arguments
   assert.deepEqual(problems('declare function local:f($a, $b := 1) { 1 }; local:f()'), ['XPST0017 local:f: 0 arguments supplied, 1 or 2 expected. [local:f]']);
-  assert.deepEqual(problems('declare default function namespace "urn:d"; abs(1)'), ['XPST0017 Unknown function: abs. [abs]']);   // no fallback to fn
+  assert.deepEqual(problems('declare default function namespace "urn:x-y:d"; abs(1)'), ['XPST0017 Unknown function: abs. [abs]']);   // no fallback to fn
 });
 
 test('XPST0017: functions that exist are accepted, as are those that cannot be judged here', () => {
@@ -60,6 +61,32 @@ test('XPST0017: functions that exist are accepted, as are those that cannot be j
     'declare default function namespace "urn:d"; declare function f() { 1 }; f()', 'declare type local:t as record(a as xs:string); local:t(a := "x")',
     'import schema namespace s = "urn:s"; s:thing("x")', 'crypto:hmac("a", "b", "sha1")',
   ]) assert.deepEqual(problems(text), [], text);
+});
+
+test('XPST0017: a namespace that looks like the name of a Java class is still the one of the module itself', () => {
+  const own = 'module namespace ui = "de/bottlecaps/x.xq"; declare function ui:f() { 1 }; declare function ui:g() { ui:f(), ui:nope(), ui:f(1) };';
+  assert.deepEqual(problems(own), ['XPST0017 Unknown function: ui:nope. [ui:nope]', 'XPST0017 ui:f: 1 argument supplied, 0 expected. [ui:f]']);
+  assert.deepEqual(problems('module namespace ui = "de/x"; declare type ui:t as xs:integer; declare function ui:g($a as ui:nope) { 1 };'), ['XPST0051 Unknown type: ui:nope. [ui:nope]']);
+  // another namespace of this kind may be a Java class, and so may the one of an import, which the language server judges
+  assert.deepEqual(problems('module namespace ui = "de/x"; declare namespace xf = "de/y"; declare function ui:g() { xf:anything() };'), []);
+  assert.deepEqual(problems('import module namespace m = "de/m" at "m.xqm"; m:anything()'), []);
+  assert.deepEqual(problems('declare namespace xf = "de/y"; xf:anything()'), []);   // a main module has no namespace of its own
+});
+
+test('a namespace is possibly Java if BaseX could make a class name of it', () => {
+  for (const uri of ['java:java.util.Random', 'java.util.Random', 'de/bottlecaps/Parser', 'de/bottlecaps/parser', 'de.bottlecaps.parser-ext', 'Foo', 'a/b/', 'x/my-class'])
+    assert.equal(mayBeJavaClass(uri), true, uri);   // the hyphen of the class itself only capitalizes
+  // a scheme is no obstacle: the host is reversed to a package (java.lang.String), and an opaque URI is made a path
+  for (const uri of ['http://lang.java/String', 'http://basex.org/modules/x', 'http://example.com/ns', 'urn:x', 'urn:x:y'])
+    assert.equal(mayBeJavaClass(uri), true, uri);
+  for (const uri of ['de/bottlecaps/railroad/xq/user-interface.xq', 'de/my-pkg/Foo', '1a/Foo', 'de/Foo/1x', 'de/bä/Foo', '', 'urn:x-y:p', 'http://example.com/a-b/c', 'http://host:8080/x', 'http://www.w3.org/2005/xpath-functions/math'])
+    assert.equal(mayBeJavaClass(uri), false, uri);   // a hyphen in a package, a digit to start with, a character that becomes a hyphen
+  assert.deepEqual(problems('declare namespace x = "de/bottlecaps/railroad/xq/user-interface.xq"; x:nope()'), ['XPST0017 Unknown function: x:nope. [x:nope]']);
+  assert.deepEqual(problems('declare namespace x = "de/bottlecaps/railroad/core/ExtensionFunctions"; x:nope()'), []);   // may well be a class
+  assert.deepEqual(problems('declare namespace j = "http://lang.java/String"; j:value-of(42)'), []);   // java.lang.String
+  // but where the module declares functions in the namespace, a class is not what is meant; and the namespaces of BaseX are its own
+  assert.deepEqual(problems('declare namespace j = "http://lang.java/String"; declare function j:f() { 1 }; j:nope()'), ['XPST0017 Unknown function: j:nope. [j:nope]']);
+  assert.deepEqual(problems('db:nope()'), ['XPST0017 Unknown function: db:nope. [db:nope]']);
 });
 
 test('XPST0081: a prefix that is not bound', () => {
@@ -81,9 +108,9 @@ test('XPST0081: prefixes that are bound are accepted', () => {
     '(1)/Q{urn:p}a', 'import schema namespace s = "urn:s"; 1 instance of element(s:a)', 'try { 1 } catch err:XPTY0004 { 2 }',
   ]) assert.deepEqual(problems(text), [], text);
   assert.deepEqual(problems('<a><b xmlns:p="urn:p"/><p:c/></a>'), ['XPST0081 Namespace prefix not declared: p. [p]']);   // the declaration of a child is not the parent's
-  assert.deepEqual(problems('<a xmlns:p="urn:p">{ p:f(), $p:v }</a>'), ['XPST0017 Unknown function: p:f. [p:f]', 'XPST0008 Undeclared variable: $p:v. [$p:v]']);   // bound, but the names are not there
+  assert.deepEqual(problems('<a xmlns:p="urn:x-y:p">{ p:f(), $p:v }</a>'), ['XPST0017 Unknown function: p:f. [p:f]', 'XPST0008 Undeclared variable: $p:v. [$p:v]']);   // bound, but the names are not there
   assert.deepEqual(problems('declare namespace q = "urn:p"; declare variable $q:v := 1; <a xmlns:p="urn:p">{ $p:v }</a>'), []);   // the same URI as in the prolog
-  assert.deepEqual(problems('<a xmlns:math="urn:other">{ math:sqrt(1) }</a>'), ['XPST0017 Unknown function: math:sqrt. [math:sqrt]']);   // the element wins over the prolog
+  assert.deepEqual(problems('<a xmlns:math="urn:x-y:other">{ math:sqrt(1) }</a>'), ['XPST0017 Unknown function: math:sqrt. [math:sqrt]']);   // the element wins over the prolog
   assert.deepEqual(problems('<a xmlns:p="urn:p"/>, <p:b/>'), ['XPST0081 Namespace prefix not declared: p. [p]']);   // bound for the element only
 });
 
@@ -117,8 +144,8 @@ test('XPST0051: a type that is not known', () => {
   assert.deepEqual(problems('"a" castable as foo'), ['XPST0051 Unknown type: foo. [foo]']);   // no default namespace: in no namespace
   assert.deepEqual(problems('declare function local:f($a as local:t) as local:u { 1 }; 1'), ['XPST0051 Unknown type: local:t. [local:t]', 'XPST0051 Unknown type: local:u. [local:u]']);
   assert.deepEqual(problems('declare variable $v as xs:integr := 1; $v'), ['XPST0051 Unknown type: xs:integr. [xs:integr]']);
-  assert.deepEqual(problems('declare namespace p = "urn:p"; 1 instance of p:t'), ['XPST0051 Unknown type: p:t. [p:t]']);
-  assert.deepEqual(problems('1 instance of Q{urn:x}t'), ['XPST0051 Unknown type: Q{urn:x}t. [Q{urn:x}t]']);
+  assert.deepEqual(problems('declare namespace p = "urn:x-y:p"; 1 instance of p:t'), ['XPST0051 Unknown type: p:t. [p:t]']);
+  assert.deepEqual(problems('1 instance of Q{urn:x-y:x}t'), ['XPST0051 Unknown type: Q{urn:x-y:x}t. [Q{urn:x-y:x}t]']);
   assert.deepEqual(problems('1 instance of q:t'), ['XPST0081 Namespace prefix not declared: q. [q]']);   // the prefix first, and nothing more
 });
 

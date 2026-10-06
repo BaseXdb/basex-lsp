@@ -114,7 +114,10 @@ are refreshed when a document or the setting changes, not when a module file app
   in the text of a direct element (`<p>it's</p>`) confuses the matching of brackets, not the colours.
 - **Static errors** are found from the module alone, and from the modules it imports where they can be read: they are not judged
   where something may come from elsewhere. That is the case for a namespace of a module that cannot be read, for a Java class
-  (namespaces such as `java:java.util.Random`, or `java.util.Random`), and for an imported schema. The built-in functions are those of
+  (a namespace that BaseX could take for a class name, as it makes one of every URI: `java:java.util.Random`,
+  `de/bottlecaps/Parser`, or `http://lang.java/String` for `java.lang.String`; not one with a hyphen in a package, a digit to start with, or a
+  character other than letters, digits and underscores, nor the namespace of the module itself, one that it declares functions or
+  types in, one of BaseX, or of an imported module that can be read), and for an imported schema. The built-in functions are those of
   BaseX 13: a function of another version may be reported as unknown. The `context-value` warning is given in the body of a declared function or of an inline function with a signature (a focus function such as `fn { . }` has the focus of its call),
   not for implicit uses of the context value such as `string()`; whether the function is evaluated at all, only BaseX can tell.
 - Errors after the first one are shown only after a few lines were read again successfully, so one mistake does not
