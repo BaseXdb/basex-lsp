@@ -2,8 +2,10 @@
 
 # basex-lsp
 
-XQuery language support for **VS Code** and **Eclipse**, from one language server (LSP) that reads the XQuery 4.0
-grammar of BaseX, including its extensions: full text, update, and the BaseX syntax. *Pre-release (0.1.0-SNAPSHOT).*
+XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a REx parser for a grammar of
+XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the
+grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror runs it in the browser.
+*Pre-release (0.1.0-SNAPSHOT).*
 
 ## What it does
 
