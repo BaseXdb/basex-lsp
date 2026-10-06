@@ -15,7 +15,11 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
 - **Folding** of blocks, parameter lists, direct elements, comments, pragmas, processing instructions and multi-line strings.
   Typing `<!--`, `<?`, `<![CDATA[` or `` ``[ `` adds the closer (VS Code and Eclipse).
-- **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions.
+- **Hover** on a function call shows its signature, with a link to the BaseX documentation for a built-in function, or the line where a
+  declared function is defined (with the module, if it is imported). Where the display keeps line breaks (the hover, the completion
+  information, and the signature help of clients that show them, such as Eclipse and CodeMirror), a signature with three or more parameters, or with two that
+  make it longer than 80 characters, has one parameter per line; one with a single parameter always stays on one line. The signature
+  help of VS Code (and of the editors that are based on it) shows one line, because it does not show line breaks.
 - **Completion** of variables in scope (after `$`), functions of the module, built-in functions (unprefixed for `fn`, prefixed for the
   BaseX modules, and after a prefix those of its namespace) and keywords. Calls are inserted with the required parameters as placeholders.
   Names in paths (after `/`, `@`, `<`) are not proposed; functions of imported modules are not yet.

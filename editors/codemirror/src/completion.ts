@@ -1,4 +1,5 @@
 import { snippet, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import type { EditorState } from '@codemirror/state';
 import { completionsAt, type Completion as Proposal } from '@basex/core';
 import { analysisField, analysisOf, maskedIn } from './analysis.ts';
 import { signatureDom } from './dom.ts';
@@ -10,15 +11,16 @@ function callTemplate(proposal: Proposal): string | undefined {
   return `${insert}(${parameters.length ? parameters.map((p, i) => '${' + (i + 1) + ':$' + p + '}').join(', ') : '${}'})`;
 }
 
-function toCompletion(proposal: Proposal): Completion {
+function toCompletion(proposal: Proposal, state: EditorState): Completion {
   const template = callTemplate(proposal);
-  const { signature, documentation } = proposal;
+  const { signature, documentation, definition } = proposal;
+  const line = definition && state.doc.lineAt(definition.begin).number;   // the completion list has no link: the popup closes first
   return {
     label: proposal.label,
     type: proposal.kind,
     boost: 4 - Number(proposal.sort),   // variables, then functions of the module, built-ins, keywords
     ...(template ? { apply: snippet(template) } : {}),
-    ...(signature ? { info: () => signatureDom(signature, documentation) } : {}),
+    ...(signature ? { info: () => signatureDom(signature, documentation, undefined, line ? { line } : undefined) } : {}),
   };
 }
 
@@ -27,7 +29,7 @@ export function completionSource(context: CompletionContext): CompletionResult |
   const { state, pos } = context;
   const found = completionsAt(state.doc.toString(), analysisOf(state), maskedIn(state), pos);
   if (!found || (!context.explicit && found.begin === pos)) return null;   // nothing is typed yet: only on request
-  return { from: found.begin, options: found.items.map(toCompletion), validFor: /^[\p{L}\p{N}_.\-:$]*$/u };
+  return { from: found.begin, options: found.items.map(item => toCompletion(item, state)), validFor: /^[\p{L}\p{N}_.\-:$]*$/u };
 }
 
 export const completion = [analysisField];

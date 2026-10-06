@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseGrammar } from './eclipse-grammar.mjs';
-import { JARS } from './eclipse-libs.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const eclipse = path.join(root, 'editors', 'eclipse');
@@ -24,15 +23,10 @@ const bundleVersion = snapshot ? `${base}.${qualifier}` : base;
 // that `npm run eclipse:libs` downloads, which need no installation.
 const downloaded = path.join(root, 'out', 'eclipse-libs');
 const eclipseHome = process.env.ECLIPSE_HOME ?? (existsSync(path.join(downloaded, 'plugins')) ? downloaded : undefined);
-const fromDownload = !process.env.ECLIPSE_HOME;   // then exactly the jars that were downloaded and checked; in an installation, the newest of each
 if (!eclipseHome) throw new Error('Set ECLIPSE_HOME to your Eclipse installation directory, or run npm run eclipse:libs to download what is needed');
 const plugins = path.join(eclipseHome, 'plugins');
 const installed = await readdir(plugins);
 function pluginJar(id) {
-  if (fromDownload) {
-    if (!installed.includes(JARS[id])) throw new Error(`${JARS[id]} is missing in ${plugins}: run npm run eclipse:libs`);
-    return path.join(plugins, JARS[id]);
-  }
   const matches = installed.filter(name => name.startsWith(`${id}_`) && name.endsWith('.jar'));
   matches.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   if (!matches.length) throw new Error(`Required Eclipse plugin is missing: ${id}`);
@@ -50,12 +44,6 @@ function run(command, args) {
 
 const server = path.join(root, 'packages', 'server', 'out', 'server.cjs');
 await stat(server);
-// The compiler has to read the class files of LSP4E, which are for Java 21 (the plugin's own classes are made for Java 17).
-if (fromDownload) {
-  const version = spawnSync(javaBin('javac'), ['-version'], { encoding: 'utf8' });
-  const major = Number(/javac (\d+)/.exec(`${version.stdout}${version.stderr}`)?.[1]);
-  if (!(major >= 21)) throw new Error(`The compiler is ${major ? `JDK ${major}` : 'not found'}: JDK 21 or later is needed to read the class files of the downloaded LSP4E (set JAVA_HOME)`);
-}
 const work = await mkdtemp(path.join(tmpdir(), 'basex-lsp-eclipse-'));
 try {
   const classes = path.join(work, 'classes');

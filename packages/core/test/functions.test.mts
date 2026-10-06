@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analysis.ts';
-import { builtinFor, declaredSignature, layout, signatureOf } from '../src/functions.ts';
+import { builtinFor, declaredSignature, documentationOf, layout, signatureOf } from '../src/functions.ts';
 
 const find = (text: string, name: string) => {
   const a = analyze(text);
@@ -40,6 +40,25 @@ test('signatures are laid out as one line or one parameter per line, with the ex
   assert.equal(declared.label, 'local:g($a as xs:integer, $b := (1, 2)) as item()*');
   assert.deepEqual(declared.parameters.map(([b, e]) => declared.label.slice(b, e)), ['$a as xs:integer', '$b := (1, 2)']);
   assert.equal(declaredSignature(analyze('declare function local:h() { 1 };').declarations[0]).label, 'local:h()');
+});
+
+test('declared and built-in signatures follow one rule: one parameter per line from three parameters on, or if longer than 80 characters', () => {
+  const declared = (text: string) => declaredSignature(analyze(text).declarations[0]).label;
+  assert.equal(declared('declare function local:f($a, $b) { 1 };'), 'local:f($a, $b)');   // two short parameters: one line
+  assert.equal(declared('declare function local:f($a, $b, $c) { 1 };'), 'local:f(\n  $a,\n  $b,\n  $c\n)');   // three: lines
+  assert.equal(declared('declare function local:f($a) { 1 };'), 'local:f($a)');   // one parameter is never laid out in lines
+  assert.equal(declared('declare function local:f($customer-id as xs:string, $order-lines as element(order-line)*) as xs:string* { 1 };'),
+    'local:f(\n  $customer-id as xs:string,\n  $order-lines as element(order-line)*\n) as xs:string*');   // two long ones
+  assert.equal(signatureOf(find('abs(1)', 'abs')!).label, 'fn:abs($value as xs:numeric?) as xs:numeric?');
+  assert.ok(signatureOf(find('round(1)', 'round')!).label.includes('\n'));   // three parameters
+  assert.equal(layout('f', ['$a', '$b', '$c'], '', false).label, 'f($a, $b, $c)');   // unless lines are not wanted
+});
+
+test('every built-in function has a link to its documentation, the constructors of the XSD types to the specification', () => {
+  assert.match(documentationOf(find('abs(1)', 'abs')!)!, /^https:\/\/docs\.basex\.org\/.*#fn:abs$/);
+  const constructor = find('xs:string(1)', 'xs:string')!;
+  assert.equal(constructor.name, 'xs:string');
+  assert.match(documentationOf(constructor)!, /^https:\/\/www\.w3\.org\/TR\/xpath-functions-31\/#constructor-functions-for-xsd-types$/);
 });
 
 test('an unprefixed call without a fitting function in no namespace is not resolved to a lone function', () => {

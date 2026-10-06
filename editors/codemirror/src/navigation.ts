@@ -23,13 +23,19 @@ const occurrences = ViewPlugin.fromClass(class {
   }
 }, { decorations: plugin => plugin.decorations });
 
+/** Selects a range of the document and scrolls to it, as when going to a definition. */
+export function reveal(view: EditorView, begin: number, end: number): void {
+  view.dispatch({ selection: { anchor: begin, head: end }, scrollIntoView: true });
+  view.focus();
+}
+
 /** Selects the declaration of the name at a position (by default the cursor), if the name is declared in the document. */
 export function goToDefinition(view: EditorView, pos = view.state.selection.main.head): boolean {
   const { occurrences: all } = analysisOf(view.state);
   const at = occurrenceAt(all, pos);
   const declaration = at < 0 ? -1 : declarationOf(all, at);
   if (declaration < 0) return false;
-  view.dispatch({ selection: { anchor: all[declaration].begin, head: all[declaration].end }, scrollIntoView: true });
+  reveal(view, all[declaration].begin, all[declaration].end);
   return true;
 }
 

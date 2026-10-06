@@ -1,9 +1,10 @@
 /**
  * The content of a tooltip, or of the information beside a proposal: a signature, in which one parameter may be marked as the
- * active one, and a link to the documentation. Line breaks in the signature stay, and it is styled inline, so that the package
+ * active one, and a link to the documentation, or for a function of the document the line of its definition, which is a link
+ * when it can be followed (`select`). Line breaks in the signature stay, and it is styled inline, so that the package
  * needs no stylesheet.
  */
-export function signatureDom(signature: string, documentation?: string, active?: [number, number]): HTMLElement {
+export function signatureDom(signature: string, documentation?: string, active?: [number, number], definition?: { line: number; select?: () => void }): HTMLElement {
   const dom = document.createElement('div');
   dom.className = 'cm-xquery-signature';
   dom.style.padding = '2px 6px';
@@ -23,6 +24,20 @@ export function signatureDom(signature: string, documentation?: string, active?:
     link.rel = 'noopener';
     link.style.cssText = 'display: block; margin-top: 4px';
     dom.append(link);
+  }
+  if (definition) {
+    const note = document.createElement('div');
+    note.style.marginTop = '4px';
+    if (definition.select) {
+      const link = document.createElement('a');
+      link.href = '#';
+      link.textContent = 'Definition';
+      link.style.cursor = 'pointer';
+      link.addEventListener('mousedown', event => event.preventDefault());   // the editor keeps its focus and selection until the click
+      link.addEventListener('click', event => { event.preventDefault(); definition.select!(); });
+      note.append(link, ` (line ${definition.line})`);
+    } else note.textContent = `Definition: line ${definition.line}`;
+    dom.append(note);
   }
   return dom;
 }

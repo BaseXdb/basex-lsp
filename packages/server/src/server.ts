@@ -5,7 +5,7 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
   analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt,
-  type Analysis, type Declaration, type Import, type Literal, type Occurrence,
+  type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
 import { importedDeclaration } from './imports.ts';
@@ -164,11 +164,20 @@ connection.onDefinition(({ textDocument, position }) => {
   return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
 });
 
-/** The declaration of a function in another module, for the features that name it: hover and signature help. */
+/** The declaration of a function in another module, with the name of the module and the line, for hover and signature help. */
 const importedDeclarationOf = (doc: TextDocument, analysis: Analysis) => (use: Occurrence) => {
   const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
-  return imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin);
+  const declaration = imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin);
+  if (!imported || !declaration) return undefined;
+  return {
+    declaration,
+    module: decodeURIComponent(imported.uri.slice(imported.uri.lastIndexOf('/') + 1)),
+    line: imported.module.doc.positionAt(imported.occurrence.begin).line + 1,
+  };
 };
+
+/** Where a function is defined, in the place of the link to the documentation of a built-in function: the line, and for an import also its module. */
+const definitionLine = (doc: TextDocument, d: Definition) => 'begin' in d ? `Definition: line ${doc.positionAt(d.begin).line + 1}` : `Definition: ${d.module}, line ${d.line}`;
 
 connection.onHover(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
@@ -176,8 +185,8 @@ connection.onHover(({ textDocument, position }) => {
   const analysis = analysisOf(doc);
   const hover = hoverAt(analysis, doc.offsetAt(position), importedDeclarationOf(doc, analysis));
   if (!hover) return null;
-  const link = hover.documentation ? [`[Documentation](${hover.documentation})`] : [];
-  return { range: rangeOf(doc, hover.begin, hover.end), contents: { kind: MarkupKind.Markdown, value: ['```xquery', hover.signature, '```', ...link].join('\n') } };
+  const note = hover.documentation ? [`[Documentation](${hover.documentation})`] : hover.definition ? [definitionLine(doc, hover.definition)] : [];
+  return { range: rangeOf(doc, hover.begin, hover.end), contents: { kind: MarkupKind.Markdown, value: ['```xquery', hover.signature, '```', ...note].join('\n') } };
 });
 
 connection.onCompletion(({ textDocument, position }) => {
@@ -189,9 +198,10 @@ connection.onCompletion(({ textDocument, position }) => {
   const range = rangeOf(doc, found.begin, offset);
   return found.items.map(i => {
     const snippet = snippetOf(i);
+    const note = i.documentation ? [`[Documentation](${i.documentation})`] : i.definition ? [definitionLine(doc, i.definition)] : [];
     return {
       label: i.label, kind: kinds[i.kind], sortText: i.sort,
-      documentation: i.signature ? { kind: MarkupKind.Markdown, value: ['```xquery', i.signature, '```', ...(i.documentation ? [`[Documentation](${i.documentation})`] : [])].join('\n') } : undefined,
+      documentation: i.signature ? { kind: MarkupKind.Markdown, value: ['```xquery', i.signature, '```', ...note].join('\n') } : undefined,
       insertTextFormat: snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
       textEdit: { range, newText: snippet ?? i.insert },
     };
@@ -205,10 +215,12 @@ connection.onSignatureHelp(({ textDocument, position }) => {
   const help = signatureHelpAt(doc.getText(), analysis, doc.offsetAt(position), { wrap: wrapSignatures, imported: importedDeclarationOf(doc, analysis) });
   if (!help) return null;
   const url = help.documentation;
+  // the documentation of a built-in function is a link where the client renders Markdown, and else text with the URL
+  const note = url ? (markdownSignatures ? `[Documentation](${url})` : `Documentation: ${url}`) : help.definition ? definitionLine(doc, help.definition) : undefined;
   return {
     signatures: [{
       label: help.label, parameters: help.parameters.map(p => ({ label: p })),
-      ...(url ? { documentation: markdownSignatures ? { kind: MarkupKind.Markdown, value: `[Documentation](${url})` } : `Documentation: ${url}` } : {}),
+      ...(note ? { documentation: markdownSignatures ? { kind: MarkupKind.Markdown, value: note } : note } : {}),
     }],
     activeSignature: 0, activeParameter: help.active,
   };

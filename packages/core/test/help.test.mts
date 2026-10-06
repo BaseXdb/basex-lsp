@@ -18,24 +18,28 @@ function help(marked: string, options?: Parameters<typeof signatureHelpAt>[3]) {
 test('hover: the signature of a declared or built-in function, and the documentation of a built-in one', () => {
   const declared = hover('declare function local:f($a as xs:integer) as xs:string { "" };\nlocal:|f(1)')!;
   assert.equal(declared.signature, 'local:f($a as xs:integer) as xs:string');
-  assert.equal(declared.documentation, undefined);
+  assert.equal(declared.documentation, undefined);   // a declared function has its definition instead of a documentation page
+  assert.deepEqual(declared.definition, { begin: 17, end: 24 });   // the name in the declaration
   const builtin = hover('ab|s(1)')!;
   assert.equal(builtin.signature, 'fn:abs($value as xs:numeric?) as xs:numeric?');
   assert.match(builtin.documentation!, /^https:\/\/docs\.basex\.org\/.*#fn:abs$/);
   assert.deepEqual([builtin.begin, builtin.end], [0, 3]);
+  assert.equal(builtin.definition, undefined);
   assert.equal(hover('let $x := 1 return $|x'), undefined);   // no function
   assert.equal(hover('unknown|(1)'), undefined);
 });
 
 test('hover: a function that is declared in another module is found by the callback', () => {
-  const found = hover('lib:|f(1)', () => analyze('declare function lib:f($a) { $a };').declarations[0]);
+  const found = hover('lib:|f(1)', () => ({ declaration: analyze('declare function lib:f($a) { $a };').declarations[0], module: 'lib.xqm', line: 3 }));
   assert.equal(found!.signature, 'lib:f($a)');
+  assert.deepEqual(found!.definition, { module: 'lib.xqm', line: 3 });   // where it is defined, in the other module
 });
 
 test('signature help: in an incomplete call, with the active parameter', () => {
   const found = help('declare function local:f($a, $b) { 1 };\nlocal:f(1, |')!;
   assert.equal(found.label, 'local:f($a, $b)');
   assert.equal(found.active, 1);
+  assert.deepEqual(found.definition, { begin: 'declare function '.length, end: 'declare function local:f'.length });
   assert.deepEqual(found.parameters.map(([b, e]) => found.label.slice(b, e)), ['$a', '$b']);
   assert.equal(help('1 + 2|'), undefined);
 });
@@ -44,6 +48,7 @@ test('signature help: built-in functions, a repeated parameter, and the layout o
   const concat = help('concat(1, 2, 3, |')!;
   assert.equal(concat.active, 0);   // the repeated parameter stays the active one
   assert.match(concat.documentation!, /#fn:concat$/);
+  assert.equal(concat.definition, undefined);
   const round = help('round(1, |')!;
   assert.ok(round.label.includes('\n'));   // wrapped by default
   const flat = help('round(1, |', { wrap: false })!;

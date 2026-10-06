@@ -12,7 +12,8 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 - **Completion** of variables in scope (after `$`), functions declared in the document, the built-in functions of BaseX
   (unprefixed for `fn`, prefixed for its modules, and the functions of a namespace after its prefix) and keywords. A function is
   inserted with its required parameters as placeholders.
-- **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions.
+- **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions. For a function that is
+  declared in the document, it shows the line of its definition as a link that selects the declaration.
 - **Signature help** while the arguments of a call are written, with the current parameter marked. It works in incomplete code.
 - **Navigation**: the uses of the name at the cursor are marked, and F12 or Ctrl-click goes to the declaration in the document.
 - **Editing**: typing `(:`, `<!--`, `(#`, `<?`, `` ``[ `` or `<![CDATA[` adds the closer; a new line is indented like the one before.

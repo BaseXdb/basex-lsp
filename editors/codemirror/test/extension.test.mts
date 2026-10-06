@@ -10,6 +10,7 @@ import { completionSource } from '../src/completion.ts';
 import { closerFor, insideString, PAIRS } from '../src/editing.ts';
 import { highlightDecorations, marksStale } from '../src/highlight.ts';
 import { diagnosticsOf } from '../src/lint.ts';
+import { definitionIn } from '../src/hover.ts';
 import { occurrencesAt } from '../src/navigation.ts';
 import { signatureTooltip } from '../src/signature.ts';
 
@@ -148,4 +149,17 @@ test('the outline: the declarations of the prolog', () => {
   ]);
   assert.equal(xqueryOutline(state)[2].detail, '($a, $b)');
   assert.deepEqual(xqueryOutline(EditorState.create({ doc: 'declare variable $v := 1;' })), []);   // without xquery()
+});
+
+test('the definition of a function of the document: its line, and a link that selects the declaration', () => {
+  const state = stateOf('declare function local:f($a) { 1 };\n\nlocal:f(1)');
+  const dispatched: any[] = [];
+  const view = { state, dispatch: (spec: unknown) => dispatched.push(spec), focus() {} } as unknown as EditorView;
+  const begin = state.doc.toString().indexOf('local:f'), end = begin + 'local:f'.length;
+  const definition = definitionIn(view, { begin, end })!;
+  assert.equal(definition.line, 1);
+  definition.select();
+  assert.deepEqual(dispatched, [{ selection: { anchor: begin, head: end }, scrollIntoView: true }]);
+  assert.equal(definitionIn(view, { module: 'lib.xqm', line: 3 }), undefined);   // another module: not here
+  assert.equal(definitionIn(view, undefined), undefined);   // a built-in function has its documentation
 });

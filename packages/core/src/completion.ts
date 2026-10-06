@@ -9,6 +9,7 @@ export interface Completion {
   kind: 'variable' | 'function' | 'keyword';
   signature?: string;   // functions: the signature, laid out for display
   documentation?: string;   // the URL of the documentation of a built-in function
+  definition?: { begin: number; end: number };   // a function of the document: the extent of its name
   insert: string;
   parameters?: string[];   // functions: the names of the required parameters, which a call can start with
   sort: string;   // proposals are ordered by this: variables, then functions of the module, built-ins, keywords
@@ -61,7 +62,7 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
     return (d.parameters ?? []).slice(0, o?.required ?? 0).map(([b, e]) => PARAMETER.exec(d.detail!.slice(b, e))?.[1] ?? 'arg');
   };
   const declared = (label: string, d: Declaration) => items.push({
-    label, kind: 'function', signature: declaredSignature({ ...d, name: label }).label,
+    label, kind: 'function', signature: declaredSignature({ ...d, name: label }).label, definition: { begin: d.nameBegin, end: d.nameEnd },
     insert: label, parameters: parametersOf(d), sort: '1',
   });
   const builtin = (label: string, b: ReturnType<typeof builtinsIn>[number], sort: string) => items.push({

@@ -316,7 +316,7 @@ test('hover on functions', async () => {
     const text = 'declare namespace m = "http://www.w3.org/2005/xpath-functions/math";\ndeclare function local:f($a as xs:integer) as xs:string { "" };\nlocal:f(1), abs(1), m:pi(), db:get("x"), foo(1), $x';
     s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
     const hover = async (character: number) => (await s.request('textDocument/hover', { textDocument, position: { line: 2, character } }))?.contents.value;
-    assert.equal(await hover(2), '```xquery\nlocal:f($a as xs:integer) as xs:string\n```');   // declared in the module
+    assert.equal(await hover(2), '```xquery\nlocal:f($a as xs:integer) as xs:string\n```\nDefinition: line 2');   // declared in the module: where
     assert.match(await hover(14), /^```xquery\nfn:abs\(\$value as xs:numeric\?\) as xs:numeric\?\n```\n\[Documentation\]\(https:\/\/docs\.basex\.org\/\d+\/Standard_Functions#fn:abs\)$/);   // unprefixed: fn
     assert.match(await hover(21), /^```xquery\nmath:pi\(\) as xs:double/);   // the module's own prefix does not matter
     assert.match(await hover(28), /^```xquery\ndb:get\(/);   // BaseX binds its module prefixes
@@ -327,7 +327,7 @@ test('hover on functions', async () => {
     s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri: other, languageId: 'xquery', version: 1, text: 'declare function abs($a, $b) { 1 };\nabs(1), abs(1, 2)' } } });
     const at = async (character: number) => (await s.request('textDocument/hover', { textDocument: { uri: other }, position: { line: 1, character } }))?.contents.value;
     assert.match(await at(1), /^```xquery\nfn:abs\(/);
-    assert.equal(await at(10), '```xquery\nabs($a, $b)\n```');
+    assert.equal(await at(10), '```xquery\nabs($a, $b)\n```\nDefinition: line 1');
   } finally {
     s.stop();
   }
@@ -416,5 +416,38 @@ test('signature help: a long signature has one parameter per line, except for cl
     } finally {
       s.stop();
     }
+  }
+});
+
+test('a declared function says where it is defined, where a built-in function has its documentation: hover, signature help, completion', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const markdown = { textDocument: { signatureHelp: { signatureInformation: { documentationFormat: ['markdown', 'plaintext'] } } } };
+  const [s, plain] = [start(), start()];
+  try {
+    mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'lib', 'm.xqm'), 'module namespace mod = "urn:m";\n\ndeclare function mod:f($a) { 1 };\n');
+    const uri = pathToFileURL(join(dir, 'main.xq')).href, textDocument = { uri };
+    const text = 'import module namespace x = "urn:m" at "lib/m.xqm";\ndeclare function local:g($a, $b) { 1 };\nlocal:g(1, 2), x:f(1), abs(1)\n';
+    for (const [server, capabilities] of [[s, markdown], [plain, {}]] as const) {
+      await server.request('initialize', { processId: null, rootUri: null, capabilities });
+      server.send({ method: 'initialized', params: {} });
+      server.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    }
+    const hover = async (character: number) => (await s.request('textDocument/hover', { textDocument, position: { line: 2, character } })).contents.value;
+    assert.match(await hover(2), /\n```\nDefinition: line 2$/);   // in the document
+    assert.match(await hover(15), /\n```\nDefinition: m\.xqm, line 3$/);   // in an imported module: its name, and the line there
+    assert.match(await hover(24), /\n```\n\[Documentation\]\(https:/);   // built in: the documentation, and no definition
+    // signature help: the same line as the documentation of the signature, as Markdown or as plain text
+    const help = (server: typeof s, character: number) => server.request('textDocument/signatureHelp', { textDocument, position: { line: 2, character } });
+    assert.deepEqual((await help(s, 8)).signatures[0].documentation, { kind: 'markdown', value: 'Definition: line 2' });
+    assert.equal((await help(plain, 8)).signatures[0].documentation, 'Definition: line 2');
+    assert.equal((await help(plain, 19)).signatures[0].documentation, 'Definition: m.xqm, line 3');
+    // completion: the line follows the signature of a function of the document
+    const items = await s.request('textDocument/completion', { textDocument, position: { line: 2, character: 7 } });
+    assert.match(items.find((i: any) => i.label === 'local:g').documentation.value, /\n```\nDefinition: line 2$/);
+  } finally {
+    s.stop();
+    plain.stop();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

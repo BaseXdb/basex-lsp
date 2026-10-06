@@ -37,11 +37,11 @@ const parametersText = (b: Builtin) => b.params.map(([name, type], i) =>
 export interface Layout { label: string; parameters: [number, number][] }
 
 /**
- * Lays out a signature: on one line if it is short or `wrap` is false, else with one parameter per line. `result` follows
- * the parenthesis.
+ * Lays out a signature: with one parameter per line from three parameters on, or if the line would be longer than 80 characters,
+ * and on one line if `wrap` is false or there is less to show. `result` follows the parenthesis.
  */
 export function layout(name: string, params: string[], result: string, wrap = true): Layout {
-  const multiline = wrap && params.length >= 2 && `${name}(${params.join(', ')})${result}`.length > 80;
+  const multiline = wrap && params.length >= 2 && (params.length >= 3 || `${name}(${params.join(', ')})${result}`.length > 80);
   const [open, separator, close] = multiline ? ['(\n  ', ',\n  ', '\n)'] : ['(', ', ', ')'];
   const parameters: [number, number][] = [];
   let label = name + open;
@@ -60,7 +60,10 @@ export function declaredSignature(d: Declaration, wrap = true): Layout {
 }
 
 /** The URL of the documentation of a function, if it is documented. */
-export const documentationOf = (b: Builtin): string | undefined => b.doc && `${DOC_BASE_URL}/${b.doc}`;
+export const documentationOf = (b: Builtin): string | undefined => b.doc ? `${DOC_BASE_URL}/${b.doc}` : b.name.startsWith('xs:') ? CONSTRUCTORS : undefined;
+
+/** The constructor functions of the XSD types are not in the documentation of BaseX: the section of the specification. */
+const CONSTRUCTORS = 'https://www.w3.org/TR/xpath-functions-31/#constructor-functions-for-xsd-types';
 
 const byNamespace = new Map<string, Builtin[]>();
 for (const b of BUILTINS) {
