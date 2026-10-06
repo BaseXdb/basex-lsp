@@ -149,6 +149,25 @@ test('definition and references', async () => {
   }
 });
 
+test('rename: the name at the cursor, its declaration and uses', async () => {
+  const s = start();
+  try {
+    const init = await s.request('initialize', { processId: null, rootUri: null, capabilities: { textDocument: { rename: { prepareSupport: true } } } });
+    assert.deepEqual(init.capabilities.renameProvider, { prepareProvider: true });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///r.xq', textDocument = { uri };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'declare function local:f($a) { $a };\nlocal:f(1)' } } });
+    const prepared = await s.request('textDocument/prepareRename', { textDocument, position: { line: 1, character: 3 } });   // in the prefix of local:f
+    assert.deepEqual(prepared, { range: { start: { line: 1, character: 6 }, end: { line: 1, character: 7 } }, placeholder: 'f' });   // without the prefix
+    const renamed = await s.request('textDocument/rename', { textDocument, position: { line: 1, character: 3 }, newName: 'g' });
+    assert.deepEqual(renamed.changes[uri].map((e: any) => [e.range.start.line, e.range.start.character, e.newText]), [[0, 23, 'g'], [1, 6, 'g']]);
+    assert.equal(await s.request('textDocument/rename', { textDocument, position: { line: 1, character: 3 }, newName: 'not a name' }), undefined);   // an error
+    assert.equal(await s.request('textDocument/prepareRename', { textDocument, position: { line: 1, character: 8 } }), null);   // on `1`
+  } finally {
+    s.stop();
+  }
+});
+
 test('a location hint of a module import is a link, and Go to Definition opens the module', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
   const s = start();

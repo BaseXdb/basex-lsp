@@ -1,10 +1,10 @@
 import {
   createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, DiagnosticTag, SymbolKind, FoldingRangeKind,
-  SemanticTokensBuilder, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
+  SemanticTokensBuilder, ResponseError, LSPErrorCodes, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt,
+  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget,
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
@@ -41,6 +41,7 @@ connection.onInitialize(params => {
       foldingRangeProvider: true,
       definitionProvider: true,
       referencesProvider: true,
+      renameProvider: params.capabilities.textDocument?.rename?.prepareSupport ? { prepareProvider: true } : true,
       hoverProvider: true,
       completionProvider: { triggerCharacters: ['$', ':'] },
       signatureHelpProvider: { triggerCharacters: ['(', ','], retriggerCharacters: [','] },
@@ -238,6 +239,21 @@ connection.onDocumentLinks(({ textDocument }) => {
 connection.onReferences(({ textDocument, position, context }) => {
   const at = declarationAt(textDocument.uri, position);
   return at ? referencesOf(at.occurrences, at.declaration, context.includeDeclaration).map(i => locationOf(at.doc, at.occurrences[i])) : [];
+});
+
+connection.onPrepareRename(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  const target = doc && renameTarget(analysisOf(doc), doc.offsetAt(position));
+  return target ? { range: rangeOf(doc, target.begin, target.end), placeholder: target.name } : null;
+});
+
+connection.onRenameRequest(({ textDocument, position, newName }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const renamed = renameAt(analysisOf(doc), doc.offsetAt(position), newName);
+  if (!renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, 'Only variables, functions and types that this module declares can be renamed.');
+  if ('error' in renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, renamed.error);
+  return { changes: { [doc.uri]: renamed.edits.map(e => ({ range: rangeOf(doc, e.begin, e.end), newText: newName })) } };
 });
 
 connection.onFoldingRanges(({ textDocument }) => {

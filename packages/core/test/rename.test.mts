@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyze } from '../src/analysis.ts';
+import { renameAt, renameTarget } from '../src/rename.ts';
+
+/** The text after renaming the name at the `|` to `name`, or the error. */
+function rename(marked: string, name: string): string | undefined {
+  const offset = marked.indexOf('|'), text = marked.replace('|', '');
+  const renamed = renameAt(analyze(text), offset, name);
+  if (!renamed) return undefined;
+  if ('error' in renamed) return `error: ${renamed.error}`;
+  return renamed.edits.sort((a, b) => b.begin - a.begin).reduce((t, e) => t.slice(0, e.begin) + name + t.slice(e.end), text);
+}
+
+test('variables: the declaration and its uses, within the scope', () => {
+  assert.equal(rename('let $x := 1 return $|x + $x', 'y'), 'let $y := 1 return $y + $y');
+  assert.equal(rename('let $|x := 1 return $x', 'y'), 'let $y := 1 return $y');
+  assert.equal(rename('let $x := 1 return (let $x| := 2 return $x), $x', 'y'), 'let $x := 1 return (let $y := 2 return $y), $x');   // the inner one only
+  assert.equal(rename('declare function local:f($|a) { $a + 1 }; 1', 'bb'), 'declare function local:f($bb) { $bb + 1 }; 1');   // a parameter
+  assert.equal(rename('declare variable $g := 1; declare function local:f() { $g| }; $g', 'h'), 'declare variable $h := 1; declare function local:f() { $h }; $h');
+});
+
+test('functions: the name without its prefix, for the arity of the declaration', () => {
+  assert.equal(rename('declare function local:|f($a) { local:f($a) }; local:f(1), local:f#1', 'g'), 'declare function local:g($a) { local:g($a) }; local:g(1), local:g#1');
+  assert.equal(rename('declare function local:f($a) { 1 }; declare function local:f($a, $b) { 2 }; local:f(1), local:f|(1, 2)', 'g'),
+    'declare function local:f($a) { 1 }; declare function local:g($a, $b) { 2 }; local:f(1), local:g(1, 2)');
+  assert.equal(rename('declare namespace p = "urn:p"; declare function p:f() { 1 }; p:|f()', 'g'), 'declare namespace p = "urn:p"; declare function p:g() { 1 }; p:g()');
+});
+
+test('types: the uses of the name, and the calls of its constructor function', () => {
+  assert.equal(rename('declare type local:t as xs:integer; 1 instance of local:|t, local:t(1)', 'u'), 'declare type local:u as xs:integer; 1 instance of local:u, local:u(1)');
+});
+
+test('a new name is refused if it is no name, or taken, or the text has syntax errors', () => {
+  assert.match(rename('let $|x := 1 return $x', 'a b')!, /^error: Not a valid name/);
+  assert.match(rename('let $|x := 1 return $x', '1a')!, /^error: Not a valid name/);
+  assert.match(rename('let $|x := 1 return $x', 'p:y')!, /^error: Not a valid name/);
+  assert.match(rename('declare function local:|f($a) { 1 }; declare function local:g($b) { 2 }; 1', 'g')!, /^error: A function with this name is declared already/);
+  assert.equal(rename('declare function local:|f($a) { 1 }; declare function local:g($b, $c) { 2 }; 1', 'g')!.includes('error'), false);   // another arity
+  assert.match(rename('declare variable $|g := 1; declare variable $h := 2; 1', 'h')!, /^error: A variable with this name is declared already/);
+  assert.match(rename('let $|x := 1 return $x +', 'y')!, /^error: The module has syntax errors/);
+});
+
+test('a variable is not renamed so that it captures, or is captured', () => {
+  assert.match(rename('let $x := 1 return (let $|y := 2 return $x + $y)', 'x')!, /^error: The new name is used in the scope/);   // $x would be bound to the inner variable
+  assert.match(rename('let $|y := 1 return (let $x := 2 return $y)', 'x')!, /^error: Another variable with this name is in scope/);   // the use of $y would be bound to the inner $x
+  assert.equal(rename('let $|y := 1 return (let $x := 2 return $x)', 'x'), 'let $x := 1 return (let $x := 2 return $x)');   // nothing is captured: the inner one wins as before
+  assert.equal(rename('let $x := 1 return (let $|y := 2 return $y)', 'z'), 'let $x := 1 return (let $z := 2 return $z)');
+  assert.match(rename('let $|y := 1 return $y + $undeclared', 'undeclared')!, /^error: The new name is used in the scope/);
+});
+
+test('the constructor function of a type is a function of its name', () => {
+  const type = 'declare type local:t as xs:integer; ';
+  assert.match(rename(type + 'declare function local:u($v) { 1 }; 1 instance of local:|t', 'u')!, /^error: A function with this name is declared already/);
+  assert.match(rename(type + 'declare function local:|u($v) { 1 }; 1', 't')!, /^error: A type with this name is declared already/);
+  assert.equal(rename(type + 'declare function local:|u($v) { 1 }; 1', 'w')!.includes('error'), false);
+  assert.match(rename(type + 'declare type local:u as xs:string; 1 instance of local:|t', 'u')!, /^error: A type with this name is declared already./);
+});
+
+test('calls that stay as they are must not change what they call', () => {
+  // abs(-2) is the built-in function now, and would be the renamed one
+  assert.match(rename('declare function |f($x) { $x + 100 }; abs(-2), f(1)', 'abs')!, /^error: A call or reference of this name that stays as it is/);
+  assert.equal(rename('declare function |f($x, $y) { 1 }; abs(-2), f(1, 2)', 'abs'), 'declare function abs($x, $y) { 1 }; abs(-2), abs(1, 2)');   // another arity: no built-in is called
+  assert.match(rename('declare type local:|t as xs:integer; local:u(1)', 'u')!, /^error: A call or reference of this name that stays as it is/);   // it would call the constructor
+  assert.equal(rename('declare type local:|t as xs:integer; local:u(1, 2)', 'u')!.includes('error'), false);   // a constructor takes no more than one argument
+});
+
+test('a type and a function may share a name where the arities of the constructor do not meet theirs', () => {
+  const type = 'declare type local:t as xs:integer; ';
+  assert.equal(rename(type + 'declare function local:|g($a, $b) { $a + $b }; 1', 't'), type + 'declare function local:t($a, $b) { $a + $b }; 1');
+  assert.equal(rename('declare type local:|u as xs:integer; declare function local:t($a, $b) { 1 }; 1', 't'), 'declare type local:t as xs:integer; declare function local:t($a, $b) { 1 }; 1');
+  assert.match(rename(type + 'declare function local:|g($a) { $a }; 1', 't')!, /^error: A type with this name/);   // one argument: the constructor
+  assert.match(rename(type + 'declare function local:|g($a, $b := 1) { $a }; 1', 't')!, /^error: A type with this name/);   // may be called with one
+});
+
+test('a call of the constructor function renames the type', () => {
+  assert.equal(rename('declare type local:t as xs:integer; local:|t(1), 1 instance of local:t', 'u'), 'declare type local:u as xs:integer; local:u(1), 1 instance of local:u');
+  const text = 'declare type local:t as xs:integer; local:t(1)', target = renameTarget(analyze(text), text.lastIndexOf('local:t') + 7)!;
+  assert.equal(text.slice(target.begin, target.end), 't');
+});
+
+test('the new name may be any NCName', () => {
+  for (const name of ['a' + String.fromCharCode(0xB7) + 'b', 'a' + String.fromCharCode(0x301), String.fromCharCode(0xE1), '_a-b.c1', String.fromCodePoint(0x10400) + 'x'])
+    assert.equal(rename('let $|x := 1 return $x', name), `let $${name} := 1 return $${name}`, name);
+  for (const name of ['', '-a', '.a', '1a', 'a:b', 'a b', String.fromCharCode(0xB7) + 'a'])
+    assert.match(rename('let $|x := 1 return $x', name)!, /^error: Not a valid name/, JSON.stringify(name));
+});
+
+test('only what the module declares can be renamed', () => {
+  assert.equal(rename('|abs(1)', 'g'), undefined);   // built-in
+  assert.equal(rename('$|undeclared', 'g'), undefined);
+  assert.equal(rename('for $x in 1 return |1', 'g'), undefined);
+  const text = 'let $total := 1 return $total';
+  const target = renameTarget(analyze(text), text.lastIndexOf('$total') + 2)!;
+  assert.deepEqual([text.slice(target.begin, target.end), target.name], ['total', 'total']);   // without the `$`
+  const prefixed = 'declare function local:calc() { 1 }; local:calc()';
+  const call = renameTarget(analyze(prefixed), prefixed.lastIndexOf('local:calc') + 1)!;
+  assert.equal(prefixed.slice(call.begin, call.end), 'calc');   // without the prefix
+  assert.equal(renameTarget(analyze('abs(1)'), 1), undefined);
+});

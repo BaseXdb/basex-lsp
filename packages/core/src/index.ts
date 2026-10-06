@@ -13,6 +13,7 @@ export { callsAt, maskedOf } from './calls.ts';
 export type { Call } from './calls.ts';
 
 export { completionsAt } from './completion.ts';
+export { renameAt, renameTarget } from './rename.ts';
 export type { Completion, Completions } from './completion.ts';
 
 export { hoverAt, signatureHelpAt } from './help.ts';

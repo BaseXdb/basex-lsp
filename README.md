@@ -41,6 +41,12 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Go to definition** and **find references** for variables, functions (by name and number of arguments, with
   default parameters and the arrow operator) and types, within a file; go to definition also reaches into the modules
   that a file imports.
+- **Rename** of variables, functions and types that the file declares: the declaration and all its uses change, the prefix stays,
+  and so do the other arities of a function. For a type, the calls of its constructor function change too, and the rename can start at such a call.
+  A new name is refused if it is no NCName, if it is taken (also by the constructor function of a type, or by a type for a function),
+  if a variable would capture another one or be captured, if a call that is not renamed (such as one of a built-in function of that name) would
+  reach the renamed function, and in a file with syntax errors. A type and a function may share a name if the function takes more than one argument. Namespace prefixes cannot be renamed, and names whose prefix a direct
+  element declares itself (`<a xmlns:p="...">`) are not followed. In a library module, other files that use a public name are not changed.
 - **Module imports**: `import module ... at "file.xqm"` is a link, and a module that cannot be found is reported
   (`XQST0059`). See [Modules and the repository](#modules-and-the-repository).
 
@@ -101,7 +107,7 @@ are refreshed when a document or the setting changes, not when a module file app
   (`div`, `eq`, `and`, ...). The text is valid, but the highlighting and the outline after it may be incomplete until
   the next point where a new start is possible. This is being worked on in the grammar.
 - Only **local files** are followed; `http:` hints, EXPath packages and Java modules are not.
-- **Find references** stays within one file; there is no rename yet.
+- **Find references** and **rename** stay within one file.
 - **Bracket matching** in VS Code uses a deliberately minimal grammar that only knows strings and comments. An apostrophe
   in the text of a direct element (`<p>it's</p>`) confuses the matching of brackets, not the colours.
 - **Static errors** are found from the module alone, and from the modules it imports where they can be read: they are not judged
@@ -133,7 +139,7 @@ node /path/to/out/server.js --stdio
   `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
   There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
 
-It provides semantic tokens, diagnostics, document symbols, folding ranges, go to definition, find references and
+It provides semantic tokens, diagnostics, document symbols, folding ranges, go to definition, find references, rename and
 document links, with full document sync. The server has been tried in VS Code and Eclipse. As an untested starting
 point, Neovim 0.11 or later:
 
