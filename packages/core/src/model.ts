@@ -20,7 +20,7 @@ export interface ParseError { begin: number; end: number; message: string; ambig
 export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }
 
 /** The extent of something foldable. */
-export interface Fold { begin: number; end: number; kind: 'region' | 'comment' }
+export interface Fold { begin: number; end: number; kind: 'region' | 'comment' | 'list' }   // a list: its parentheses are outside of it
 
 /** A literal's extent within the quotes, and its value. */
 export interface Literal { begin: number; end: number; text: string }

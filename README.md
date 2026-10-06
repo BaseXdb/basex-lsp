@@ -11,7 +11,8 @@ grammar of BaseX, including its extensions: full text, update, and the BaseX syn
   `$for`) are names, and functions, variables, types, namespaces and attributes are told apart.
 - **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
-- **Folding** of blocks, direct elements, comments and multi-line strings.
+- **Folding** of blocks, parameter lists, direct elements, comments, pragmas, processing instructions and multi-line strings.
+  Typing `<!--`, `<?`, `<![CDATA[` or `` ``[ `` adds the closer (VS Code and Eclipse).
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions.
 - **Completion** of variables in scope (after `$`), functions of the module, built-in functions (unprefixed for `fn`, prefixed for the
   BaseX modules, and after a prefix those of its namespace) and keywords. Calls are inserted with the required parameters as placeholders.

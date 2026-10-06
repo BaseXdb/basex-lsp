@@ -118,6 +118,20 @@ test('folding ranges: closing delimiters stay visible, comments fold inclusively
   ]);
 });
 
+test('folding ranges: parameter lists (with their parentheses), pragmas and processing instructions', () => {
+  const folds = (text: string) => analyze(text).folds;
+  assert.deepEqual(folds('declare function local:f(\n  $a,\n  $b\n) { 1 };'), [{ startLine: 0, endLine: 2 }]);   // the closing parenthesis stays visible
+  assert.deepEqual(folds('declare function local:f(\n  $a := 1,\n  $b := 2\n) { 1 };'), [{ startLine: 0, endLine: 2 }]);   // with defaults
+  assert.deepEqual(folds('let $f := function(\n  $a,\n  $b\n) { 1 } return $f'), [{ startLine: 0, endLine: 2 }]);   // an inline function
+  assert.deepEqual(folds('declare function local:f($a,\n  $b) {\n  1\n};'), [{ startLine: 0, endLine: 1 }, { startLine: 1, endLine: 2 }]);   // and the body
+  // comments between a parenthesis and the list, nested ones too, do not move the start of the fold
+  assert.deepEqual(folds('declare function local:f(\n(: note :)\n  $a,\n  $b\n) { 1 };'), [{ startLine: 0, endLine: 3 }]);
+  assert.deepEqual(folds('declare function local:f( (: a (: nested :) b :)\n  $a,\n  $b (: tail :)\n) { 1 };'), [{ startLine: 0, endLine: 2 }]);
+  assert.deepEqual(folds('(# db:chop true\n   false #) 1'), [{ startLine: 0, endLine: 1 }]);
+  assert.deepEqual(folds('<?target\n  data\n?>'), [{ startLine: 0, endLine: 1 }]);
+  assert.deepEqual(folds('declare function local:f($a, $b) { 1 };'), []);   // one line: nothing to fold
+});
+
 test('function declarations carry their signature as detail', () => {
   const text = 'declare function local:f($a as xs:integer,\n    $b := fn() { 1 }) as xs:string { let $g := function($x) { $x } return "x" };\n'
     + 'declare %private function local:g($a := function() { 2 }) as item()* external;\n'

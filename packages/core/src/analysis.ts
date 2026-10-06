@@ -85,12 +85,51 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
   return { classifier, errors };
 }
 
-const CLOSERS = ['}', ')', ']', '</', '-->', ']]>'];
+const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
+
+/** The position that precedes the whitespace and the comments that end at `pos`; comments nest. */
+function skipBack(text: string, pos: number): number {
+  for (;;) {
+    while (pos > 0 && isSpace(text[pos - 1])) pos--;
+    if (pos < 2 || !text.startsWith(':)', pos - 2)) return pos;
+    let depth = 1, i = pos - 3;   // behind the closer: back to its opener
+    for (; i >= 0 && depth > 0; i--) {
+      if (text.startsWith('(:', i)) { depth--; if (depth === 0) break; i--; }
+      else if (text.startsWith(':)', i)) { depth++; i--; }
+    }
+    if (depth > 0) return pos;   // not a comment
+    pos = i;
+  }
+}
+
+/** The position that follows the whitespace and the comments that start at `pos`; comments nest. */
+function skipForward(text: string, pos: number): number {
+  for (;;) {
+    while (pos < text.length && isSpace(text[pos])) pos++;
+    if (!text.startsWith('(:', pos)) return pos;
+    let depth = 1, i = pos + 2;
+    while (i < text.length && depth > 0) {
+      if (text.startsWith('(:', i)) { depth++; i += 2; }
+      else if (text.startsWith(':)', i)) { depth--; i += 2; }
+      else i++;
+    }
+    if (depth > 0) return pos;   // not closed
+    pos = i;
+  }
+}
+
+const CLOSERS = ['}', ')', ']', '</', '-->', ']]>', '?>', '#)'];
 
 /** Folding ranges for the extents; a closing delimiter on a line of its own stays visible, and one range per start line. */
 function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): FoldingRange[] {
   const ranges = new Map<number, FoldingRange>();
-  for (const { begin, end, kind } of nodes) {
+  for (const node of nodes) {
+    let { begin, end } = node;
+    const kind = node.kind === 'list' ? 'region' : node.kind;
+    if (node.kind === 'list') {   // the parentheses around a list belong to the construct: the fold covers them, if they are there
+      const before = skipBack(text, begin), after = skipForward(text, end);   // comments may lie between
+      if (text[before - 1] === '(' && text[after] === ')') { begin = before - 1; end = after + 1; }
+    }
     const startLine = lineOf(lineStarts, begin);
     let endLine = lineOf(lineStarts, Math.max(end - 1, begin));
     if (endLine <= startLine) continue;   // single line: nothing to fold

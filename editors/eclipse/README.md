@@ -1,8 +1,9 @@
 # Eclipse target
 
 The plugin registers XQuery files with Eclipse Generic Editor and starts the bundled
-language server through LSP4E. An empty TM4E grammar provides theme mapping for
-semantic tokens; all syntax coloring comes from the server. The plugin also uses the
+language server through LSP4E. All syntax coloring comes from the server. The TM4E grammar is the one of the
+VS Code extension (the packaging script copies it under another scope name): it colours nothing, but marks strings and comments,
+which TM4E needs to not close a delimiter inside them. The plugin also uses the
 shared `language-configuration.json` for comments, brackets, and auto-closing pairs.
 
 ## Build and install

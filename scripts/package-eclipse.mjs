@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readdir, readFile, writeFile, copyFile, rm, stat } from
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { eclipseGrammar } from './eclipse-grammar.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const eclipse = path.join(root, 'editors', 'eclipse');
@@ -46,6 +47,9 @@ try {
   await mkdir(classes);
   await mkdir(serverDir);
   await copyFile(server, path.join(serverDir, 'server.js'));
+  const grammarDir = path.join(work, 'grammar', 'syntaxes');   // the grammar of VS Code, under the scope name of the plugin
+  await mkdir(grammarDir, { recursive: true });
+  await writeFile(path.join(grammarDir, 'xquery.tmLanguage.json'), eclipseGrammar(await readFile(path.join(root, 'editors', 'vscode', 'syntaxes', 'xquery.tmLanguage.json'), 'utf8')));
   const classpath = [pluginJar('org.eclipse.lsp4e'), pluginJar('org.eclipse.core.runtime'),
     pluginJar('org.eclipse.equinox.common')].join(path.delimiter);
   run(javaBin('javac'), ['--release', '17', '-classpath', classpath, '-d', classes,
@@ -57,7 +61,7 @@ try {
   const manifestFile = path.join(work, 'MANIFEST.MF');
   await writeFile(manifestFile, manifest.replace(`Bundle-Version: ${base}.qualifier`, () => `Bundle-Version: ${bundleVersion}`));
   run(javaBin('jar'), ['--create', '--file', output, '--manifest', manifestFile,
-    '-C', classes, '.', '-C', eclipse, 'plugin.xml', '-C', eclipse, 'syntaxes',
+    '-C', classes, '.', '-C', eclipse, 'plugin.xml', '-C', path.join(work, 'grammar'), 'syntaxes',
     '-C', assets, 'language-configuration.json', '-C', root, 'LICENSE', '-C', root, 'LICENSES', '-C', work, 'server']);
   const entries = new Set(execFileSync(javaBin('jar'), ['--list', '--file', output],
     { encoding: 'utf8' }).trim().split(/\r?\n/));

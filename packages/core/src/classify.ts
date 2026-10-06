@@ -56,11 +56,12 @@ const ROLES: Record<string, TokenType> = {
 };
 
 /** Nonterminals whose multi-line extent can be folded, with the kind of fold. */
-const FOLDS: Record<string, 'region' | 'comment'> = {
+const FOLDS: Record<string, 'region' | 'comment' | 'list'> = {
   EnclosedExpr: 'region', ParenthesizedExpr: 'region', ArgumentList: 'region', PositionalArgumentList: 'region',
   MapConstructor: 'region', SquareArrayConstructor: 'region', Predicate: 'region',
   BracedSwitchCases: 'region', BracedTypeswitchCases: 'region', DirElemConstructor: 'region',
   CDataSection: 'region', StringConstructor: 'region', StringTemplate: 'region', DirCommentConstructor: 'comment',
+  ParamList: 'list', ParamListWithDefaults: 'list', Pragma: 'region', DirPIConstructor: 'region',
 };
 
 /** Declaring nonterminals, and the role of the token that names the declared thing. */
@@ -107,7 +108,7 @@ interface Entry {
 /** What the classifier does when a nonterminal completes; nonterminals without a rule are chain rules or irrelevant. */
 interface Rule {
   name?: boolean; role?: TokenType; declaration?: { kind: DeclarationKind; role: TokenType };
-  fold?: 'region' | 'comment'; tracked?: boolean;
+  fold?: 'region' | 'comment' | 'list'; tracked?: boolean;
 }
 
 const NO_RULE: Rule = {};
