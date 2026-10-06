@@ -50,6 +50,12 @@ function run(command, args) {
 
 const server = path.join(root, 'packages', 'server', 'out', 'server.cjs');
 await stat(server);
+// The compiler has to read the class files of LSP4E, which are for Java 21 (the plugin's own classes are made for Java 17).
+if (fromDownload) {
+  const version = spawnSync(javaBin('javac'), ['-version'], { encoding: 'utf8' });
+  const major = Number(/javac (\d+)/.exec(`${version.stdout}${version.stderr}`)?.[1]);
+  if (!(major >= 21)) throw new Error(`The compiler is ${major ? `JDK ${major}` : 'not found'}: JDK 21 or later is needed to read the class files of the downloaded LSP4E (set JAVA_HOME)`);
+}
 const work = await mkdtemp(path.join(tmpdir(), 'basex-lsp-eclipse-'));
 try {
   const classes = path.join(work, 'classes');

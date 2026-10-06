@@ -48,9 +48,11 @@ package:codemirror:
 
 package:eclipse:
   stage: package
+  # Debian 13 has JDK 21; the default image has 17, whose compiler cannot read the class files of LSP4E (Java 21)
+  image: node:22-trixie
   script:
-    # the plugin is compiled with a JDK (17 or later) against jars that are downloaded, not an Eclipse installation
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends default-jdk-headless
+    # the plugin is compiled with a JDK against jars that are downloaded, not an Eclipse installation; its own classes are for Java 17
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends openjdk-21-jdk-headless
     - npm ci
     - npm run eclipse:libs
     - npm run package:eclipse

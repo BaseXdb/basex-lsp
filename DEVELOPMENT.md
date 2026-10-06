@@ -84,7 +84,8 @@ boundaries as well: the core is compiled without Node and DOM types.
 - **Node.js 22.7 or later** for development: the tests run TypeScript directly (`--experimental-transform-types`). The
   bundled server itself only needs Node 20.
 - **REx** (`rex` on the PATH, or set `REX`) only to regenerate the parser. The generated parser is committed.
-- **A JDK 17 or later** only to build the Eclipse plugin, and the jars that it is compiled against: `npm run eclipse:libs` downloads
+- **A JDK 21 or later** only to build the Eclipse plugin (its classes are made for Java 17, but the compiler reads the class files of LSP4E,
+  which are Java 21), and the jars that it is compiled against: `npm run eclipse:libs` downloads
   them, pinned and checked (LSP4E from the repository of an Eclipse release, the platform jars from Maven Central; see the script to move to
   another release), or `ECLIPSE_HOME` names an Eclipse installation.
 
