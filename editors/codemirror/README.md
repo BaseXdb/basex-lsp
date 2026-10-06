@@ -18,7 +18,7 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions. For a function that is
   declared in the document, it shows the line of its definition as a link that selects the declaration.
 - **Signature help** while the arguments of a call are written, with the current parameter marked. It works in incomplete code.
-- **Navigation**: the uses of the name at the cursor are marked, and F12 or Ctrl-click goes to the declaration in the document.
+- **Navigation**: the uses of the name at the cursor are marked (on the name of a tag, the name in the other tag of the element), and F12 or Ctrl-click goes to the declaration in the document.
 - **Editing**: typing `(:`, `<!--`, `(#`, `<?`, `` ``[ `` or `<![CDATA[` adds the closer; a new line is indented like the one before.
 
 ## Use
@@ -52,8 +52,9 @@ outline panel, from the analysis that the extension has already made.
 
 The marks carry the class that the highlight style of your editor gives to the Lezer tags `keyword`, `string`, `number`,
 `operator`, `comment`, `variableName`, `function(variableName)`, `namespace`, `typeName` and so on, and also a class
-`cm-xq-<type>` (for example `cm-xq-keyword`) for styling with CSS. The uses of the name at the cursor have the class
-`cm-xq-occurrence`.
+`cm-xq-<type>` (for example `cm-xq-keyword`) for styling with CSS. The delimiters of tags (`<`, `</`, `>`, `/>`, and those of CDATA sections and processing instructions) have the Lezer tag `angleBracket`
+and the class `cm-xq-macro`. The uses of the name at the cursor, and the names in the two tags of an element when the cursor is on one
+of them, have the class `cm-xq-occurrence`.
 
 ## Limits
 

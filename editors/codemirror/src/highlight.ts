@@ -11,6 +11,7 @@ const TAGS: Record<TokenType, Tag> = {
   regexp: tags.regexp, decorator: tags.annotation, variable: tags.variableName, function: tags.function(tags.variableName),
   method: tags.function(tags.propertyName), parameter: tags.local(tags.variableName), namespace: tags.namespace,
   type: tags.typeName, class: tags.className, property: tags.propertyName, enumMember: tags.constant(tags.name),
+  macro: tags.angleBracket,
 };
 
 /** The colours: a mark for each token of the analysis, with the class of the highlight style, and `cm-xq-<type>` as a fallback. */

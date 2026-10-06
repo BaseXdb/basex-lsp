@@ -21,7 +21,7 @@ export interface XQueryConfig {
   hover?: boolean;
   /** Shows the signature of a function while its arguments are written, with the current parameter marked. */
   signatureHelp?: boolean;
-  /** Marks the uses of the name at the cursor, and goes to the definition with F12 or Ctrl-click. */
+  /** Marks the uses of the name at the cursor (or the other tag of an element), and goes to the definition with F12 or Ctrl-click. */
   navigation?: boolean;
 }
 

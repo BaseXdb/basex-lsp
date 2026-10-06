@@ -28,6 +28,7 @@ const colours = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.namespace, color: 'var(--namespace)' },
   { tag: tags.typeName, color: 'var(--type)' },
   { tag: tags.className, color: 'var(--class)' },
+  { tag: tags.angleBracket, color: 'var(--macro)' },
   { tag: tags.propertyName, color: 'var(--property)' },
   { tag: tags.constant(tags.name), color: 'var(--enumMember)' },
 ]));

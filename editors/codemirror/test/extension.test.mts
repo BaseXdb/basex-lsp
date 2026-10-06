@@ -42,6 +42,8 @@ test('colours: a mark per token, with the class of the highlight style of the ed
   ]);
   const styled = classes(stateOf('let $x := 1 return $x', syntaxHighlighting(defaultHighlightStyle)));
   assert.ok(styled[0][1].startsWith('cm-xq-keyword ') && styled[0][1].length > 'cm-xq-keyword '.length, 'the class of the style is added');
+  // the delimiters of tags have a class of their own
+  assert.deepEqual(classes(stateOf('<a/>')).filter(c => c[1].includes('macro')), [['<', 'cm-xq-macro'], ['/>', 'cm-xq-macro']]);
   // a keyword that is used as a name is no keyword
   assert.deepEqual(classes(stateOf('let $return := 1 return $return')).map(c => c[1]).filter(c => c === 'cm-xq-keyword'), ['cm-xq-keyword', 'cm-xq-keyword']);
 });

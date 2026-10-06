@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, tokenize } from '../src/analysis.ts';
+import { matchingTagsAt } from '../src/tags.ts';
 
 /** "type:text" for each token, with the text taken from the source. */
 function show(text: string) {
@@ -22,8 +23,8 @@ test('a function name is known before its call or body is complete', () => {
 
 test('keywords in the role of names are names', () => {
   assert.deepEqual(show('let $for := <return a="1"/> return $for'), [
-    'keyword:let', 'variable:$for', 'operator::=', 'operator:<', 'class:return', 'property:a', 'operator:=',
-    'string:"1"', 'operator:/>', 'keyword:return', 'variable:$for',
+    'keyword:let', 'variable:$for', 'operator::=', 'macro:<', 'class:return', 'property:a', 'operator:=',
+    'string:"1"', 'macro:/>', 'keyword:return', 'variable:$for',
   ]);
 });
 
@@ -265,4 +266,18 @@ test('an ambiguity of the grammar is marked once, and counts as the first error'
   assert.equal(analyze('(element div { 1 }, 2 3)').errors.length, 1);
   const later = analyze('(element div { 1 })\n\n\n(2 3)').errors;
   assert.deepEqual(later.map(e => e.ambiguous === true), [true, false]);
+});
+
+test('the delimiters of tags, CDATA sections and processing instructions are macros, and an operator that is spelled so is not', () => {
+  assert.deepEqual(show('<a b="1">x</a>'), ['macro:<', 'class:a', 'property:b', 'operator:=', 'string:"1"', 'macro:>', 'macro:</', 'class:a', 'macro:>']);
+  assert.deepEqual(show('1 < 2'), ['number:1', 'operator:<', 'number:2']);
+  assert.deepEqual(show('<a><![CDATA[x]]><?p q?></a>').filter(t => t.startsWith('macro')), ['macro:<', 'macro:><![CDATA[', 'macro:]]><?', 'macro:?></', 'macro:>']);   // neighbours of a type are one token here
+});
+
+test('the names in the start tag and the end tag of an element belong together', () => {
+  const text = '<a><b:c x="1"/><d>t</d></a>';
+  assert.deepEqual(analyze(text).tags.map(t => [text.slice(...t.open), t.close && text.slice(...t.close)]), [['b:c', undefined], ['d', 'd'], ['a', 'a']]);
+  assert.deepEqual(matchingTagsAt(analyze(text), text.lastIndexOf('a') + 1).map(([b, e]) => [b, e]), [[1, 2], [text.lastIndexOf('a'), text.lastIndexOf('a') + 1]]);   // behind the name in the end tag
+  assert.deepEqual(matchingTagsAt(analyze(text), text.indexOf('b:c') + 1), []);   // an empty element has no other tag
+  assert.deepEqual(matchingTagsAt(analyze(text), text.indexOf('t<')), []);   // in the content
 });

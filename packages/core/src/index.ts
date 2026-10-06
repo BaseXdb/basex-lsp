@@ -4,7 +4,7 @@ export { analyze, tokenize } from './analysis.ts';
 
 export { tokenTypes } from './model.ts';
 export type {
-  Analysis, Declaration, DeclarationKind, Fold, FoldingRange, Hint, Import, Literal, Names, Occurrence, ParseError, Problem, Token, TokenType, Warning,
+  Analysis, Declaration, DeclarationKind, Fold, FoldingRange, Hint, Import, Literal, Names, Occurrence, ParseError, Problem, TagPair, Token, TokenType, Warning,
 } from './model.ts';
 
 export { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
@@ -14,6 +14,7 @@ export type { Call } from './calls.ts';
 
 export { completionsAt } from './completion.ts';
 export { renameAt, renameTarget } from './rename.ts';
+export { matchingTagsAt } from './tags.ts';
 export type { Completion, Completions } from './completion.ts';
 
 export { hoverAt, signatureHelpAt } from './help.ts';

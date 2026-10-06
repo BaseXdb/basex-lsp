@@ -1,5 +1,5 @@
 import { XQuery } from './parser/XQuery.ts';
-import type { Declaration, DeclarationKind, Fold, Hint, Import, Literal, Occurrence, TokenType } from './model.ts';
+import type { Declaration, DeclarationKind, Fold, Hint, Import, Literal, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
 export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean; content?: boolean }
@@ -129,7 +129,10 @@ for (const name of [...TRACKED, ...SCOPES, ...BINDINGS]) rule(name).tracked = tr
 /** Nonterminals that tell where the focus is needed and where it is set, and where direct elements declare namespaces. */
 const WATCHED = new Set(['ContextValueRef', 'AxisStep', 'UnaryLookup', 'AbsolutePathExpr', 'RelativePathExpr', 'SimpleMapExpr', 'PipelineExpr',
   'Predicate', 'TransformWithExpr', 'InlineFunctionExpr', 'FunctionDecl', 'DirElemConstructor', 'SchemaImport', 'ElementNodeType', 'AttributeNodeType', 'ValidateExpr',
-  'ModuleDecl', 'ParamList', 'ParamListWithDefaults']);
+  'ModuleDecl', 'ParamList', 'ParamListWithDefaults', 'CDataSection', 'DirPIConstructor']);
+
+/** The delimiters of tags, CDATA sections and processing instructions in direct constructors: no operators, though some of them are spelled like such. */
+const DELIMITERS = new Set(['<', '</', '>', '/>', '<![CDATA[', ']]>', '<?', '?>']);
 
 /** What a declaration of a variable, function or type says about its use: its annotations (names as written), and whether its value comes from outside. */
 export interface Modifiers { annotations: string[]; external: boolean }
@@ -168,6 +171,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly parameters: { begin: number; end: number }[] = [];
   /** The annotations and the `external` flag of declared variables, functions and types, by the position of their names. */
   readonly modifiers = new Map<number, Modifiers>();
+  /** The names in the start tags and end tags of direct elements, in the order in which the elements end. */
+  readonly tags: TagPair[] = [];
   /** The base URI declared in the prolog, if any. */
   baseUri: string | undefined;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
@@ -366,8 +371,24 @@ export class Classifier implements XQuery.BottomUpEventHandler {
             this.elementNamespaces.push({ prefix: text.slice(6), uri, begin, end });
           }
         }
+        let closing = -1;
+        for (let c = 0; c < count; c++) {
+          const e = child(c);
+          if (e.first !== e.last) continue;
+          const word = this.text(e.first, e.first);
+          if (DELIMITERS.has(word)) tokens[e.first].type = 'macro';
+          if (word === '</') closing = c;
+        }
+        const named = (c: number): [number, number] => [tokens[child(c).first].begin, tokens[child(c).last].end];
+        this.tags.push({ open: named(1), close: closing > 0 && closing + 1 < count ? named(closing + 1) : undefined });
         break;
       }
+      case 'CDataSection': case 'DirPIConstructor':
+        for (let c = 0; c < count; c++) {
+          const e = child(c);
+          if (e.first === e.last && DELIMITERS.has(this.text(e.first, e.first))) tokens[e.first].type = 'macro';
+        }
+        break;
     }
   }
 

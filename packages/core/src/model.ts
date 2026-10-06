@@ -7,6 +7,7 @@
 export const tokenTypes = [
   'keyword', 'string', 'number', 'operator', 'comment', 'regexp', 'decorator',
   'variable', 'function', 'method', 'parameter', 'namespace', 'type', 'class', 'property', 'enumMember',
+  'macro',   // the delimiters of tags of direct constructors: `<`, `</`, `>`, `/>`, and those of CDATA sections and processing instructions
 ] as const;
 export type TokenType = (typeof tokenTypes)[number];
 
@@ -70,9 +71,13 @@ export interface Analysis {
   imports: Import[];           // the module imports
   names: Names;                // how the names of the module are expanded
   baseUri?: string;            // the base URI declared in the prolog
+  tags: TagPair[];             // the direct elements: the names of their start tags and end tags
   warnings: Warning[];         // what is valid but may fail or surprise when evaluated; none if there are syntax errors
   problems: Problem[];         // the static errors that BaseX would report; none if there are syntax errors, as then it reports no others
 }
+
+/** The name in the start tag of a direct element, and the one in its end tag, if it has one: the extents of the names. */
+export interface TagPair { open: [number, number]; close?: [number, number] }
 
 /** A situation that BaseX accepts when it compiles the query, but that may fail or surprise when the query is evaluated. */
 export interface Warning {

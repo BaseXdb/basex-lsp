@@ -52,6 +52,19 @@
         "configuration": "./language-configuration.json"
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "xquery",
+        "scopes": {
+          "macro": [
+            "punctuation.definition.tag"
+          ],
+          "class": [
+            "entity.name.tag"
+          ]
+        }
+      }
+    ],
     "configurationDefaults": {
       "[xquery]": {
         "editor.semanticHighlighting.enabled": true,

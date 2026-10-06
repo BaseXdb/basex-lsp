@@ -4,7 +4,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget,
+  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
@@ -41,6 +41,7 @@ connection.onInitialize(params => {
       foldingRangeProvider: true,
       definitionProvider: true,
       referencesProvider: true,
+      documentHighlightProvider: true,
       renameProvider: params.capabilities.textDocument?.rename?.prepareSupport ? { prepareProvider: true } : true,
       hoverProvider: true,
       completionProvider: { triggerCharacters: ['$', ':'] },
@@ -254,6 +255,14 @@ connection.onRenameRequest(({ textDocument, position, newName }) => {
   if (!renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, 'Only variables, functions and types that this module declares can be renamed.');
   if ('error' in renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, renamed.error);
   return { changes: { [doc.uri]: renamed.edits.map(e => ({ range: rangeOf(doc, e.begin, e.end), newText: newName })) } };
+});
+
+/** The names in the start tag and the end tag of an element, when the cursor is on one of them; else the client marks the word. */
+connection.onDocumentHighlight(({ textDocument, position }) => {
+  const doc = documents.get(textDocument.uri);
+  if (!doc) return null;
+  const tags = matchingTagsAt(analysisOf(doc), doc.offsetAt(position));
+  return tags.length ? tags.map(([begin, end]) => ({ range: rangeOf(doc, begin, end) })) : null;
 });
 
 connection.onFoldingRanges(({ textDocument }) => {

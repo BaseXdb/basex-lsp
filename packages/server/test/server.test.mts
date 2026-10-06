@@ -168,6 +168,22 @@ test('rename: the name at the cursor, its declaration and uses', async () => {
   }
 });
 
+test('document highlights: the names in the two tags of an element', async () => {
+  const s = start();
+  try {
+    const init = await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    assert.equal(init.capabilities.documentHighlightProvider, true);
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///h.xq', textDocument = { uri };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: '<a><b>1</b></a>' } } });
+    const marks = await s.request('textDocument/documentHighlight', { textDocument, position: { line: 0, character: 5 } });   // in the name of the start tag of b
+    assert.deepEqual(marks.map((m: any) => [m.range.start.character, m.range.end.character]), [[4, 5], [9, 10]]);
+    assert.equal(await s.request('textDocument/documentHighlight', { textDocument, position: { line: 0, character: 6 } }), null);   // in the content
+  } finally {
+    s.stop();
+  }
+});
+
 test('a location hint of a module import is a link, and Go to Definition opens the module', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
   const s = start();

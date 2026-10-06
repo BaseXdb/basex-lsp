@@ -23,6 +23,8 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
   with an annotation of another module (such as `%rest:path`). Parameters, external variables, and variables whose names begin with an
   underscore are not reported either. A prefix counts as used where a name has it, but not in a string (`xs:QName("p:x")`), and a function
   that is only called through `function-lookup` counts as unused.
+- **Matching tags**: with the cursor on the name in the start tag or the end tag of a direct element, the name in the other tag is marked
+  (document highlights in VS Code and Eclipse).
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
 - **Folding** of blocks, parameter lists, direct elements, comments, pragmas, processing instructions and multi-line strings.
   Typing `<!--`, `<?`, `<![CDATA[` or `` ``[ `` adds the closer (VS Code and Eclipse).
@@ -136,10 +138,12 @@ node /path/to/out/server.js --stdio
 - **Files:** the extensions `.xq .xqm .xqy .xql .xqu .xquery .xpath`, which are those of BaseX, with the language id `xquery`.
 - **Semantic tokens:** the server offers `textDocument/semanticTokens/full`, with the standard token types `keyword`,
   `string`, `number`, `operator`, `comment`, `regexp`, `decorator`, `variable`, `function`, `method`, `parameter`,
-  `namespace`, `type`, `class`, `property` and `enumMember`, and no modifiers. The colours come from the editor's theme.
+  `namespace`, `type`, `class`, `property`, `enumMember` and `macro` (the delimiters of tags in direct constructors: `<`, `</`, `>`, `/>`, and those
+  of CDATA sections and processing instructions), and no modifiers. The colours come from the editor's theme; the VS Code extension maps `macro` to
+  the scope `punctuation.definition.tag` and `class` (element names) to `entity.name.tag`, so that tags look as in XML.
   There is no colour grammar to fall back on, so an editor without semantic token support shows plain text.
 
-It provides semantic tokens, diagnostics, document symbols, folding ranges, go to definition, find references, rename and
+It provides semantic tokens, diagnostics, document symbols, folding ranges, go to definition, find references, rename, document highlights and
 document links, with full document sync. The server has been tried in VS Code and Eclipse. As an untested starting
 point, Neovim 0.11 or later:
 

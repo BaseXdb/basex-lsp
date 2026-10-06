@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { XQUERY_SUFFIXES } from '../packages/server/src/repository.ts';
+import { tokenTypes } from '../packages/core/src/model.ts';
 
 test('the extensions that the editors associate with XQuery are the suffixes of BaseX', () => {
   const expected = XQUERY_SUFFIXES.map(suffix => suffix.slice(1));
@@ -24,4 +25,12 @@ test('what the build copies into the VS Code extension equals its source', () =>
     assert.ok(existsSync(copy), `${copy} is missing: run npm run build`);
     assert.ok(readFileSync(source).equals(readFileSync(copy)), `${copy} differs from ${source}`);
   }
+});
+
+test('the VS Code extension maps token types of the server to the scopes of tags, and only to those that the server has', () => {
+  const manifest = JSON.parse(readFileSync('editors/vscode/package.json', 'utf8'));
+  const [{ language, scopes }] = manifest.contributes.semanticTokenScopes;
+  assert.equal(language, 'xquery');
+  assert.deepEqual(scopes, { macro: ['punctuation.definition.tag'], class: ['entity.name.tag'] });
+  for (const type of Object.keys(scopes)) assert.ok((tokenTypes as readonly string[]).includes(type), type);
 });
