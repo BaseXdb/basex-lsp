@@ -1,14 +1,24 @@
+import { NAMESPACES } from './builtins.ts';
 import type { Declaration, Names, Occurrence } from './model.ts';
 
 const FN = 'http://www.w3.org/2005/xpath-functions';
+const XS = 'http://www.w3.org/2001/XMLSchema';
 
+/** The prefixes that BaseX binds without a declaration (`NSGlobal`): those of XQuery, and of its modules and the functions in them. */
 const PREDEFINED: [string, string][] = [
+  ...Object.entries(NAMESPACES),
   ['xml', 'http://www.w3.org/XML/1998/namespace'], ['xs', 'http://www.w3.org/2001/XMLSchema'],
   ['xsi', 'http://www.w3.org/2001/XMLSchema-instance'], ['fn', FN],
   ['local', 'http://www.w3.org/2005/xquery-local-functions'], ['math', 'http://www.w3.org/2005/xpath-functions/math'],
   ['map', 'http://www.w3.org/2005/xpath-functions/map'], ['array', 'http://www.w3.org/2005/xpath-functions/array'],
-  ['err', 'http://www.w3.org/2005/xqt-errors'],
+  ['err', 'http://www.w3.org/2005/xqt-errors'], ['xq', 'http://www.w3.org/2012/xquery'],
+  ['output', 'http://www.w3.org/2010/xslt-xquery-serialization'], ['experr', 'http://expath.org/ns/error'],
+  ['pkg', 'http://expath.org/ns/pkg'], ['basex', 'http://basex.org'], ['java', 'http://basex.org/modules/java'],
+  ['perm', 'http://basex.org/modules/perm'], ['input', 'http://basex.org/modules/input'],
 ];
+
+/** The namespace URIs that BaseX binds to prefixes without a declaration. */
+export const PREDECLARED_URIS: ReadonlySet<string> = new Set(PREDEFINED.map(([, uri]) => uri));
 
 /**
  * Expands names with the prefixes declared in the module, and `defaults`, the default namespaces for unprefixed function
@@ -22,9 +32,12 @@ export function namesOf(declared: Declaration[], defaults: { function?: string; 
     const { name } = o, colon = name.indexOf(':');
     if (name.startsWith('Q{')) { const end = name.indexOf('}'); return { uri: name.slice(2, end), name: name.slice(end + 1) }; }
     if (colon >= 0) { const uri = namespaces.get(name.slice(0, colon)); return uri === undefined ? { name } : { uri, name: name.slice(colon + 1) }; }
-    return { uri: o.kind === 'function' ? defaults.function : o.kind === 'type' ? defaults.element : undefined, name };   // absent: none
+    // a type without a prefix is in the default element namespace, and in that of XML Schema if that is `##any`
+    const element = defaults.element === '##any' ? XS : defaults.element;
+    return { uri: o.kind === 'function' ? defaults.function : o.kind === 'type' ? element : undefined, name };   // absent: none
   };
   return {
+    bound: prefix => prefix === 'xmlns' || namespaces.has(prefix),
     namespace: o => expand(o).uri || undefined,
     fallsBackToFn: o => o.kind === 'function' && !o.name.startsWith('Q{') && !o.name.includes(':') && defaults.function === undefined,
     key: o => { const { uri, name } = expand(o); return `${o.kind} ${uri ? `{${uri}}` : ''}${name}`; },

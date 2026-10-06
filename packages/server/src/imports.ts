@@ -1,4 +1,4 @@
-import { chooseFunction, type Analysis, type Occurrence } from '@basex/core';
+import { chooseFunction, declaredArities, undeclaredVariable, unknownFunction, unknownType, wrongArity, type Analysis, type Occurrence, type Problem } from '@basex/core';
 import { importFiles } from './modules.ts';
 
 /** The declaration in an imported module that a use refers to; `module` is what `load` returned for the file. */
@@ -36,4 +36,46 @@ export function importedDeclaration<M extends { analysis: Analysis }>(
   }
   const chosen = use.kind === 'function' ? chooseFunction(use, found.map(f => f.occurrence)) : found[0]?.occurrence;
   return found.find(f => f.occurrence === chosen);
+}
+
+/**
+ * The problems that only the modules of the imports can tell: a variable or function of an imported namespace that the
+ * modules do not declare, or a function that they declare for another number of arguments. A namespace is judged only
+ * if all files of its imports are found, and have no syntax errors: otherwise what is missing may be missing only here.
+ */
+export function importedProblems<M extends { analysis: Analysis }>(
+  analysis: Analysis, documentUri: string, load: (fileUri: string) => M | undefined, repository?: string,
+): Problem[] {
+  if (analysis.errors.length) return [];
+  const modules = new Map<string, M[] | null>();   // the modules of a namespace, or null if they cannot be judged
+  for (const imported of analysis.imports) {
+    const files = importFiles(imported, documentUri, analysis.baseUri, repository);
+    const loaded = files.map(load);
+    const namespace = imported.namespace.text, known = modules.get(namespace);
+    if (known === null || !files.length || !loaded.every(m => m && !m.analysis.errors.length)) modules.set(namespace, null);
+    else modules.set(namespace, [...(known ?? []), ...loaded as M[]]);
+  }
+
+  const { names } = analysis, problems: Problem[] = [];
+  for (const o of analysis.occurrences) {
+    if (o.declaration || o.target >= 0) continue;
+    const namespace = names.namespace(o), found = namespace === undefined ? undefined : modules.get(namespace);
+    if (!found) continue;
+    const key = names.key(o);
+    const declared = found.flatMap(m => m.analysis.occurrences.filter(d => d.declaration && d.kind === o.kind && m.analysis.names.key(d) === key));
+    if (o.kind === 'variable') {
+      if (!declared.some(d => d.scopeBegin === 0 && d.scopeEnd === Infinity)) problems.push(undeclaredVariable(o));
+      continue;
+    }
+    if (o.kind === 'type') {
+      if (!declared.length) problems.push(unknownType(o));
+      continue;
+    }
+    const arity = o.arity ?? 0;
+    if (declared.some(d => arity >= d.required! && arity <= d.arity!) || (o.keywords && declared.length)) continue;
+    // the constructor function of a type that the module declares
+    if (found.some(m => m.analysis.occurrences.some(d => d.declaration && d.kind === 'type' && m.analysis.names.key(d) === `type ${key.slice('function '.length)}`))) continue;
+    problems.push(declared.length ? wrongArity(o, declaredArities(declared)) : unknownFunction(o));
+  }
+  return problems;
 }

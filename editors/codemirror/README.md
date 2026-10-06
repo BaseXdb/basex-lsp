@@ -6,7 +6,10 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 
 - **Colours** from the syntax: a name that looks like a keyword (`let $return := <list/>`) is a name where it is one.
   The colours come from the highlight style of your editor.
-- **Error marks** for syntax errors, with the message and the position of the parser. A construct that the grammar cannot
+- **Error marks** for syntax errors, with the message and the position of the parser, and where there is none for the static errors that BaseX
+  would report: an undeclared variable (`XPST0008`), an unknown function or one with another number of arguments (`XPST0017`), an unknown type (`XPST0051`), a prefix that is
+  not declared (`XPST0081`), a function declared twice (`XQST0034`). Names of
+  imported modules are not judged, as no other file is read. Warnings are shown for the context value in the body of a function, which fails if the function is evaluated without one, and, as information, for unused variables, functions, types and namespace prefixes (not those that other modules may use). A construct that the grammar cannot
   read unambiguously is shown as an information and not as an error.
 - **Folding** of multi-line expressions, constructors and comments.
 - **Completion** of variables in scope (after `$`), functions declared in the document, the built-in functions of BaseX

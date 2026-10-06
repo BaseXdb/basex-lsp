@@ -4,7 +4,7 @@ export { analyze, tokenize } from './analysis.ts';
 
 export { tokenTypes } from './model.ts';
 export type {
-  Analysis, Declaration, DeclarationKind, Fold, FoldingRange, Hint, Import, Literal, Names, Occurrence, ParseError, Token, TokenType,
+  Analysis, Declaration, DeclarationKind, Fold, FoldingRange, Hint, Import, Literal, Names, Occurrence, ParseError, Problem, Token, TokenType, Warning,
 } from './model.ts';
 
 export { chooseFunction, declarationOf, occurrenceAt, referencesOf } from './navigate.ts';
@@ -17,6 +17,8 @@ export type { Completion, Completions } from './completion.ts';
 
 export { hoverAt, signatureHelpAt } from './help.ts';
 export type { Definition, Hover, Imported, SignatureHelp } from './help.ts';
+
+export { declaredArities, undeclaredVariable, unknownFunction, unknownType, wrongArity } from './problems.ts';
 
 export { builtinFor, builtinsIn, declaredSignature, documentationOf, hasFnFunction, layout, signatureOf } from './functions.ts';
 export type { Layout } from './functions.ts';

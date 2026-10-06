@@ -2,6 +2,8 @@ import { XQuery } from './parser/XQuery.ts';
 import { Classifier } from './classify.ts';
 import { namesOf, resolve } from './navigate.ts';
 import { hasFnFunction } from './functions.ts';
+import { findProblems } from './problems.ts';
+import { findWarnings } from './warnings.ts';
 import type { Analysis, Fold, FoldingRange, ParseError, Token, TokenType } from './model.ts';
 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
@@ -201,7 +203,7 @@ export function analyze(text: string): Analysis {
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults);
   resolve(occurrences, names, hasFnFunction);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
+  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
 export const tokenize = (text: string) => analyze(text).tokens;

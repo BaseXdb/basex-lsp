@@ -213,7 +213,7 @@ test('imports without location hints use the repo folder: diagnostics, links, an
     const uri = pathToFileURL(join(dir, 'src', 'main.xq')).href, module = pathToFileURL(join(dir, 'repo', 'urn', 'm.xqm')).href;
     await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
     s.send({ method: 'initialized', params: {} });
-    const text = 'import module namespace x = "urn:m";\nimport module namespace y = "urn:gone";\nimport module namespace z = "urn:z" at "gone.xqm";\nx:f()';
+    const text = 'import module namespace x = "urn:m";\nimport module namespace y = "urn:gone";\nimport module namespace z = "urn:z" at "gone.xqm";\nx:f(), y:f(), z:f()';
     s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
 
     const { diagnostics } = await s.notification('textDocument/publishDiagnostics');
@@ -448,6 +448,40 @@ test('a declared function says where it is defined, where a built-in function ha
   } finally {
     s.stop();
     plain.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the static errors of XQuery are published as errors with their codes, those of imported modules too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const s = start();
+  try {
+    mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'lib', 'm.xqm'), 'module namespace mod = "urn:m";\ndeclare function mod:f($a) { $a };\n');
+    const uri = pathToFileURL(join(dir, 'main.xq')).href;
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    s.send({ method: 'initialized', params: {} });
+    const text = [
+      'import module namespace x = "urn:m" at "lib/m.xqm";',   // 0
+      'declare function local:g($a) { . };',   // 1: the context value
+      'declare function local:g($b) { 1 };',   // 2: declared twice
+      '$undeclared, x:f(1, 2), x:nope(), local:missing(), p:q(), x:f(1), local:g(1)',   // 3
+    ].join('\n');
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    const { diagnostics } = await s.notification('textDocument/publishDiagnostics');
+    assert.deepEqual(diagnostics.map((d: any) => [d.code, d.severity, d.range.start.line, d.message]).sort((a: any[], b: any[]) => a[2] - b[2] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) || (a[3] < b[3] ? -1 : 1)), [
+      ['context-value', 2, 1, '.: The context value is undefined if the function is evaluated.'],   // a warning
+      ['XQST0034', 1, 2, 'Duplicate declaration of function local:g.'],
+      ['unused-function', 4, 2, 'Unused function: local:g#1.'],   // a hint, for the second declaration
+      ['XPST0008', 1, 3, 'Undeclared variable: $undeclared.'],
+      ['XPST0017', 1, 3, 'Unknown function: local:missing.'],
+      ['XPST0017', 1, 3, 'Unknown function: x:nope.'],
+      ['XPST0017', 1, 3, 'x:f: 2 arguments supplied, 1 expected.'],
+      ['XPST0081', 1, 3, 'Namespace prefix not declared: p.'],
+    ]);
+    assert.ok(diagnostics.every((d: any) => d.source === 'xquery'));
+  } finally {
+    s.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

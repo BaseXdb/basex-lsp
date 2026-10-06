@@ -9,6 +9,9 @@ for (const b of BUILTINS) {
   if (known) known.push(b); else byKey.set(key, [b]);
 }
 
+/** The built-in functions that have a name, in the notation of `Names.key`, whatever their arity. */
+export const builtinsByKey = (key: string): Builtin[] => byKey.get(key) ?? [];
+
 /** Whether `fn` has a function of a name, whatever its arity. */
 export const hasFnFunction = (local: string): boolean => byKey.has(`function {${NAMESPACES.fn}}${local}`);
 

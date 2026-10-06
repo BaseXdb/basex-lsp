@@ -62,6 +62,9 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `navigate.ts` | name expansion, and resolving uses of variables, functions and types to their declarations in a module |
 | `functions.ts` | finds the built-in function of a call (by namespace and arity), and formats signatures |
 | `completion.ts` | the proposals at an offset: variables in scope, functions, keywords; works on the text before the offset |
+| `types.ts` | the names of the built-in types, for `XPST0051` |
+| `problems.ts` | the static errors that BaseX would raise (`XPST0008`, `XPST0017`, `XPST0051`, `XPST0081`, `XQST0034`), found from the analysis and the facts of the classifier |
+| `warnings.ts` | the warnings for what is valid but may fail or is probably not meant: the context value in a function body, unused declarations (a list of checks: add one there), found from the text and the facts of the classifier |
 | `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
 | `calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
 | `builtins.ts` | the signatures and documentation links of the built-in functions: generated, do not edit |
@@ -73,7 +76,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | --- | --- |
 | `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses |
 | `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
-| `imports.ts` | finds the declaration of a name in the modules of its imports |
+| `imports.ts` | finds the declaration of a name in the modules of its imports, and the problems that only these modules can tell (`importedProblems`) |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `repository.ts` | the repositories of BaseX, its rule for the file of a namespace, and the modules BaseX provides |
 

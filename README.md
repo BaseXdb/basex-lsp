@@ -12,6 +12,17 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Syntax highlighting** from the parser itself, not from regular expressions: keywords used as names (`<return/>`,
   `$for`) are names, and functions, variables, types, namespaces and attributes are told apart.
 - **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
+- **Static errors** that BaseX would report before it runs the query, with its codes, where the text has no syntax error:
+  `XPST0008` (undeclared variable), `XPST0017` (unknown function, or one that has another number of arguments), `XPST0051` (unknown type, except in the type annotations of schema-aware element and attribute tests), `XPST0081` (a namespace
+  prefix that is not declared), `XQST0034` (a function that is declared twice), and `XQST0059` (a module that is not found, see [Modules and the repository](#modules-and-the-repository)).
+- **Warnings** for what BaseX accepts, but that may fail or is probably not meant. They carry no code of XQuery, as they are no static errors:
+  the context value in the body of a function (`context-value`), which is undefined unless the function is evaluated with a focus; and
+  unused variables, functions, types and namespace prefixes (`unused-variable`, `unused-function`, `unused-type`, `unused-namespace`).
+  The context value is a warning; what is unused is a hint, which editors may fade out (in CodeMirror, an information).
+  What other modules may use is not reported: in a library module, everything that is not `%private`, and in any module a function
+  with an annotation of another module (such as `%rest:path`). Parameters, external variables, and variables whose names begin with an
+  underscore are not reported either. A prefix counts as used where a name has it, but not in a string (`xs:QName("p:x")`), and a function
+  that is only called through `function-lookup` counts as unused.
 - **Outline** of the prolog: functions with their signatures, variables, namespaces, imports, options and types.
 - **Folding** of blocks, parameter lists, direct elements, comments, pragmas, processing instructions and multi-line strings.
   Typing `<!--`, `<?`, `<![CDATA[` or `` ``[ `` adds the closer (VS Code and Eclipse).
@@ -91,6 +102,11 @@ are refreshed when a document or the setting changes, not when a module file app
 - **Find references** stays within one file; there is no rename yet.
 - **Bracket matching** in VS Code uses a deliberately minimal grammar that only knows strings and comments. An apostrophe
   in the text of a direct element (`<p>it's</p>`) confuses the matching of brackets, not the colours.
+- **Static errors** are found from the module alone, and from the modules it imports where they can be read: they are not judged
+  where something may come from elsewhere. That is the case for a namespace of a module that cannot be read, for a Java class
+  (namespaces such as `java:java.util.Random`, or `java.util.Random`), and for an imported schema. The built-in functions are those of
+  BaseX 13: a function of another version may be reported as unknown. The `context-value` warning is given in the body of a declared function or of an inline function with a signature (a focus function such as `fn { . }` has the focus of its call),
+  not for implicit uses of the context value such as `string()`; whether the function is evaluated at all, only BaseX can tell.
 - Errors after the first one are shown only after a few lines were read again successfully, so one mistake does not
   produce a cascade of messages.
 

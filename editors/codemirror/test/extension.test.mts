@@ -51,6 +51,9 @@ test('errors are marked; an ambiguity of the grammar is only an information', ()
   const [error] = diagnosticsOf(stateOf('for $x in (1, 2 return $x'));
   assert.deepEqual([error.severity, error.source], ['error', 'XPST0003']);
   assert.ok(error.from < error.to && error.to <= 'for $x in (1, 2 return $x'.length);
+  // where there is no syntax error, the static errors that BaseX reports, and warnings
+  assert.deepEqual(diagnosticsOf(stateOf('$x, foo(), p:a')).map(d => [d.source, d.severity]), [['XPST0008', 'error'], ['XPST0017', 'error'], ['XPST0081', 'error']]);
+  assert.deepEqual(diagnosticsOf(stateOf('declare function local:f() { . }; local:f()')).map(d => [d.source, d.from, d.to]), [['context-value', 29, 30]]);   // the `.` in the body
   const [ambiguity] = diagnosticsOf(stateOf('element div { 1 }'));
   assert.deepEqual([ambiguity.severity, ambiguity.source], ['info', 'ambiguous-input']);
 });

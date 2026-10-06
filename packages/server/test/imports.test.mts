@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { analyze } from '@basex/core';
-import { importedDeclaration } from '../src/imports.ts';
+import { importedDeclaration, importedProblems } from '../src/imports.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
 mkdirSync(join(dir, 'lib'));
@@ -71,4 +71,36 @@ test('overloads of a function in several modules of a namespace are taken togeth
       .map(use => importedDeclaration(use, analysis, main, load)?.uri);
     assert.deepEqual(files, [file('a.xqm'), file('b.xqm'), undefined]);   // the call with three arguments fits neither
   }
+});
+
+/** The problems that the module finds in `text`, as `code message`. */
+function importProblems(text: string, files: Record<string, string> = {}) {
+  const analysis = analyze(text);
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, 'lib', name), content);
+  return [...analysis.problems, ...importedProblems(analysis, main, load)].map(p => `${p.code} ${p.message}`);
+}
+
+test('imported names that the modules do not declare are problems', () => {
+  assert.deepEqual(importProblems(head + 'x:f(1), x:g(1), $x:v, x:t(1)'), []);   // all there, and the constructor of the type
+  assert.deepEqual(importProblems(head + 'x:missing()'), ['XPST0017 Unknown function: x:missing.']);
+  assert.deepEqual(importProblems(head + 'x:f(1, 2, 3)'), ['XPST0017 x:f: 3 arguments supplied, 1 or 2 expected.']);   // the overloads of the module
+  assert.deepEqual(importProblems(head + 'x:g()'), ['XPST0017 x:g: 0 arguments supplied, 1 or 2 expected.']);   // with a default
+  assert.deepEqual(importProblems(head + '$x:nope'), ['XPST0008 Undeclared variable: $x:nope.']);
+  assert.deepEqual(importProblems(head + '$x:local'), ['XPST0008 Undeclared variable: $x:local.']);   // a variable inside of a function is not the module's
+  assert.deepEqual(importProblems(head + 'x:g(b := 1)'), []);   // keyword arguments: the arity does not tell
+  assert.deepEqual(importProblems(head + '1 instance of x:t'), []);   // a declared type
+  assert.deepEqual(importProblems(head + '1 instance of x:nope'), ['XPST0051 Unknown type: x:nope.']);
+  assert.deepEqual(importProblems(head + 'abs(1), $y'), ['XPST0008 Undeclared variable: $y.']);   // the module itself is still judged
+});
+
+test('imported names are not judged where the modules cannot be read, or are not correct', () => {
+  assert.deepEqual(importProblems('import module namespace y = "urn:gone" at "lib/gone.xqm";\ny:f(), $y:v'), []);   // no such file
+  assert.deepEqual(importProblems('import module namespace y = "urn:gone";\ny:f()'), []);   // not found in a repository
+  assert.deepEqual(importProblems('import module namespace z = "urn:z" at "lib/z.xqm";\nz:f()', { 'z.xqm': 'module namespace z = "urn:z";\ndeclare function z:f( {' }), []);   // a syntax error
+  assert.deepEqual(importProblems('import module namespace z = "urn:z" at "lib/z2.xqm";\nz:f(), z:g()', { 'z2.xqm': 'module namespace z = "urn:z";\ndeclare function z:f() { 1 };' }), ['XPST0017 Unknown function: z:g.']);
+  assert.deepEqual(importProblems('import module namespace db = "http://basex.org/modules/db";\ndb:get("x"), db:nope()'), ['XPST0017 Unknown function: db:nope.']);   // a module of BaseX is known without a file
+});
+
+test('a syntax error in the document: nothing else is reported', () => {
+  assert.deepEqual(importProblems(head + 'x:missing( +'), []);
 });

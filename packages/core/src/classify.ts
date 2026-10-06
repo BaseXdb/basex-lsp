@@ -71,6 +71,7 @@ const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> =
   NamespaceDecl: { kind: 'namespace', role: 'namespace' },
   ModuleDecl: { kind: 'module', role: 'namespace' },
   ModuleImport: { kind: 'module', role: 'namespace' },
+  SchemaImport: { kind: 'namespace', role: 'namespace' },
   OptionDecl: { kind: 'option', role: 'property' },
   ItemTypeDecl: { kind: 'type', role: 'type' },
   NominativeRecordTypeDecl: { kind: 'type', role: 'type' },
@@ -100,6 +101,7 @@ function decodeReferences(text: string): string {
 interface Entry {
   first: number; last: number; name: boolean;
   args?: number;                                   // an argument list: the number of arguments
+  keywords?: boolean;                              // an argument list with keyword arguments
   optional?: boolean;                              // a parameter with a default value
   params?: { arity: number; required: number };    // a parameter list
   call?: Occurrence;                               // a function call
@@ -124,6 +126,14 @@ for (const [name, declaration] of Object.entries(DECLARATIONS)) rule(name).decla
 for (const [name, fold] of Object.entries(FOLDS)) rule(name).fold = fold;
 for (const name of [...TRACKED, ...SCOPES, ...BINDINGS]) rule(name).tracked = true;
 
+/** Nonterminals that tell where the focus is needed and where it is set, and where direct elements declare namespaces. */
+const WATCHED = new Set(['ContextValueRef', 'AxisStep', 'UnaryLookup', 'AbsolutePathExpr', 'RelativePathExpr', 'SimpleMapExpr', 'PipelineExpr',
+  'Predicate', 'TransformWithExpr', 'InlineFunctionExpr', 'FunctionDecl', 'DirElemConstructor', 'SchemaImport', 'ElementNodeType', 'AttributeNodeType', 'ValidateExpr',
+  'ModuleDecl', 'ParamList', 'ParamListWithDefaults']);
+
+/** What a declaration of a variable, function or type says about its use: its annotations (names as written), and whether its value comes from outside. */
+export interface Modifiers { annotations: string[]; external: boolean }
+
 /** Collects terminals, and uses nonterminal events to turn names into variables, functions, types, ... */
 export class Classifier implements XQuery.BottomUpEventHandler {
   readonly tokens: Raw[] = [];
@@ -136,6 +146,28 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly defaults: { function?: string; element?: string } = {};
   /** The module imports. */
   readonly imports: Import[] = [];
+  /** The prefixes of the qualified names, with their extents: all of them have to be bound. */
+  readonly prefixes: { begin: number; end: number; prefix: string }[] = [];
+  /** The namespaces that direct element constructors declare (`xmlns:p`), and the extent of the element in which they are bound. */
+  readonly elementNamespaces: { prefix: string; uri?: string; begin: number; end: number }[] = [];
+  /** The extents in which a type name is a type annotation (of an element or attribute test, or of `validate type`), not a type of a sequence type. */
+  readonly annotations: { begin: number; end: number }[] = [];
+  /** Whether the module imports a schema: its types have constructor functions that are not known here. */
+  schemas = false;
+  /** The extents of direct elements that declare a default namespace (`xmlns="..."`): the type names in them have no prefix to tell it. */
+  readonly elementDefaults: { begin: number; end: number }[] = [];
+  /** The extents of the bodies of declared functions and of inline functions with a signature: there is no focus in them. */
+  readonly bodies: { begin: number; end: number }[] = [];
+  /** The extents in which the focus is set, by a predicate, a step of a path, the right side of `!`, `->` and `update`, or a focus function. */
+  readonly focused: [number, number][] = [];
+  /** The expressions that need the focus: `.`, a step, an absolute path, a unary lookup. */
+  readonly contextual: { begin: number; end: number }[] = [];
+  /** Whether the module is a library module, whose declarations may be used by other modules. */
+  library = false;
+  /** The extents of parameter lists: the variables declared in them are parameters. */
+  readonly parameters: { begin: number; end: number }[] = [];
+  /** The annotations and the `external` flag of declared variables, functions and types, by the position of their names. */
+  readonly modifiers = new Map<number, Modifiers>();
   /** The base URI declared in the prolog, if any. */
   baseUri: string | undefined;
   /** End of the last terminal the parser has shifted, i.e. how far the input was successfully parsed. */
@@ -159,6 +191,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
 
   nonterminal(name: string, begin: number, end: number, count: number): void {
     const stack = this.stack, rule = RULES.get(name) ?? NO_RULE;
+    if (WATCHED.has(name)) this.watch(name, begin, end, count);
     if (count === 1 && rule === NO_RULE) return;   // a chain rule: the child stands for the parent
     if (rule.fold) this.folds.push({ begin, end, kind: rule.fold });
     if (count === 0) { stack.push({ first: this.tokens.length, last: this.tokens.length - 1, name: false }); return; }
@@ -182,6 +215,10 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     if (this.dollar && type) type = 'variable';   // a name right after `$` is a variable, whatever its (possibly keyword) spelling
     this.dollar = name === "'$'";
     const token: Raw = { begin, end, type, qualified: QUALIFIED.has(name) };
+    if (token.qualified) {   // a name with a prefix, which has to be bound
+      const text = this.input.slice(begin, end), colon = text.indexOf(':');
+      if (colon > 0 && text[0] !== '*' && !text.startsWith('Q{')) this.prefixes.push({ begin, end: begin + colon, prefix: text.slice(0, colon) });
+    }
     if (CONTENT.has(name)) {
       token.content = true;
       const last = this.content.at(-1);
@@ -215,6 +252,13 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
     this.declarations.push({ kind, name, detail, parameters, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
+    if (kind === 'function' || kind === 'variable' || kind === 'type') {
+      const annotations: string[] = [];
+      for (let i = e.first; i < first; i++) if (tokens[i].type === 'decorator' && text[tokens[i].begin] !== '%') annotations.push(text.slice(tokens[i].begin, tokens[i].end));
+      let external = false;
+      for (let i = n + 1; i <= e.last; i++) if (tokens[i].type === 'keyword' && text.slice(tokens[i].begin, tokens[i].end) === 'external') external = true;
+      this.modifiers.set(tokens[first].begin, { annotations, external });
+    }
     if (kind === 'function' || kind === 'type') {
       const params = this.stack.slice(base).find(k => k.params)?.params;
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
@@ -256,6 +300,77 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     return { detail, parameters };
   }
 
+  /** Notes what the nonterminals in `WATCHED` say about the focus, and the namespaces of direct elements; the stack is not touched. */
+  private watch(name: string, begin: number, end: number, count: number): void {
+    const base = this.stack.length - count, tokens = this.tokens;
+    const child = (i: number) => this.stack[base + i];
+    const from = (i: number) => tokens[child(i).first].begin;   // where the child begins
+    switch (name) {
+      case 'ContextValueRef': case 'AxisStep': case 'UnaryLookup': this.contextual.push({ begin, end }); break;
+      case 'AbsolutePathExpr':   // the steps have the root as focus, the path needs the context value for the root
+        this.contextual.push({ begin, end });
+        if (count > 1) this.focused.push([from(1), end]);
+        break;
+      case 'RelativePathExpr': case 'SimpleMapExpr': case 'PipelineExpr':   // [first, operator, second, ...]: all but the first have the focus
+        if (count > 2) this.focused.push([from(2), end]);
+        break;
+      case 'Predicate': this.focused.push([begin, end]); break;
+      case 'TransformWithExpr': {   // [expr, (transform with | update), {, expr?, }]: the braces
+        let open = -1;
+        for (let i = 0; i < count; i++) {
+          const e = child(i);
+          if (e.first !== e.last) continue;
+          const word = this.text(e.first, e.first);
+          if (word === '{') open = tokens[e.first].begin;
+          else if (word === '}' && open >= 0) { this.focused.push([open, tokens[e.first].end]); open = -1; }
+        }
+        break;
+      }
+      case 'InlineFunctionExpr': {   // without a signature, `fn { . }` is a focus function: its body has the focus; with one, it has none, as for declared functions
+        if (count < 2) break;
+        const before = child(count - 2);
+        const word = before.first === before.last ? this.text(before.first, before.first) : '';
+        if (word === 'function' || word === 'fn') this.focused.push([from(count - 1), end]);
+        else if (this.text(child(count - 1).first, child(count - 1).first) === '{') this.bodies.push({ begin: from(count - 1), end });
+        break;
+      }
+      case 'FunctionDecl': {
+        if (count > 0 && this.text(child(count - 1).first, child(count - 1).first) === '{') this.bodies.push({ begin: from(count - 1), end });
+        break;
+      }
+      case 'SchemaImport': this.schemas = true; break;
+      case 'ModuleDecl': this.library = true; break;
+      case 'ParamList': case 'ParamListWithDefaults': this.parameters.push({ begin, end }); break;
+      case 'ElementNodeType': case 'AttributeNodeType': this.annotations.push({ begin, end }); break;
+      case 'ValidateExpr':   // [validate, (lax | strict | type TypeName)?, {, expr, }]
+        for (let i = 0; i + 1 < count; i++) {
+          const e = child(i);
+          if (e.first === e.last && this.text(e.first, e.first) === 'type') this.annotations.push({ begin: from(i + 1), end: tokens[child(i + 1).last].end });
+        }
+        break;
+      case 'DirElemConstructor': {
+        // only the start tag declares namespaces of this element: the content has its own elements
+        for (let c = 0; c < count; c++) {
+          const e = child(c);
+          if (e.first === e.last && [">", "/>"].includes(this.text(e.first, e.first))) break;
+          for (let i = e.first; i <= e.last; i++) {
+            const t = tokens[i], text = this.input.slice(t.begin, t.end);
+            if (!t.qualified || (text !== 'xmlns' && !text.startsWith('xmlns:'))) continue;
+            if (text === 'xmlns') { this.elementDefaults.push({ begin, end }); continue; }
+            // [xmlns:p, =, quote, content*, quote]: the content may be split into tokens, and an enclosed expression in it gives no fixed URI
+            const quote = this.text(i + 2, i + 2);
+            let close = i + 3;
+            while (close < tokens.length && this.text(close, close) !== quote) close++;
+            const value = close > i + 3 ? this.input.slice(tokens[i + 3].begin, tokens[close - 1].end) : '';
+            const uri = (quote === String.fromCharCode(34) || quote === String.fromCharCode(39)) && close < tokens.length && !/[{}&]/.test(value) ? value : undefined;
+            this.elementNamespaces.push({ prefix: text.slice(6), uri, begin, end });
+          }
+        }
+        break;
+      }
+    }
+  }
+
   private text(first: number, last: number): string {
     return this.input.slice(this.tokens[first].begin, this.tokens[last].end);
   }
@@ -289,14 +404,18 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         this.open.push(o);
         break;
       }
-      case 'FunctionCall': entry.call = this.occurrence('function', false, start(first), first.first, first.last, second.args ?? 0); break;
+      case 'FunctionCall': {
+        entry.call = this.occurrence('function', false, start(first), first.first, first.last, second.args ?? 0);
+        if (second.keywords) entry.call.keywords = true;
+        break;
+      }
       case 'ArrowTarget': if (first.call) first.call.arity!++; break;   // the left-hand side of the arrow is the first argument
       case 'NamedFunctionRef':
-        this.occurrence('function', false, start(first), first.first, first.last, Number(this.text(stack[base + 2].first, stack[base + 2].last))); break;
+        this.occurrence('function', false, start(first), first.first, first.last, Number(this.text(stack[base + 2].first, stack[base + 2].last))).reference = true; break;
       case 'TypeName': this.occurrence('type', false, start(first), first.first, first.last); break;
       // lists nest to the left: [list ',' item], or are flat: [item (',' item)*]
-      case 'PositionalArguments': case 'KeywordArguments': entry.args = (first.args ?? 1) + ((count - 1) >> 1); break;
-      case 'ArgumentList': entry.args = stack.slice(base).reduce((n, k) => n + (k.args ?? 0), 0); break;
+      case 'PositionalArguments': case 'KeywordArguments': entry.args = (first.args ?? 1) + ((count - 1) >> 1); if (name === 'KeywordArguments') entry.keywords = true; break;
+      case 'ArgumentList': entry.args = stack.slice(base).reduce((n, k) => n + (k.args ?? 0), 0); entry.keywords = stack.slice(base).some(k => k.keywords); break;
       case 'ParamWithDefault': entry.optional = count > 1; break;
       case 'ParamListWithDefaults': {
         let { arity, required } = first.params ?? { arity: 1, required: first.optional ? 0 : 1 };

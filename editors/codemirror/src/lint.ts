@@ -2,16 +2,25 @@ import { linter, type Diagnostic } from '@codemirror/lint';
 import type { EditorState } from '@codemirror/state';
 import { analysisField, analysisOf } from './analysis.ts';
 
-/** The syntax errors. An ambiguity of the grammar is only an information: it is no reason to call the text wrong. */
+/**
+ * The syntax errors, and where there are none, the static errors that BaseX would report (undeclared variables, unknown functions,
+ * and so on: the names of imported modules cannot be judged here, as no other file is read), and warnings for what may fail when the query is evaluated. An ambiguity of the grammar is only
+ * an information: it is no reason to call the text wrong.
+ */
 export function diagnosticsOf(state: EditorState): Diagnostic[] {
   const length = state.doc.length;
-  return analysisOf(state).errors.map((e): Diagnostic => ({
-    from: Math.min(e.begin, length),
-    to: Math.min(Math.max(e.end, e.begin + 1), length),
-    severity: e.ambiguous ? 'info' : 'error',
-    message: e.message,
-    source: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // the static error: a syntax error
-  }));
+  const { errors, problems, warnings } = analysisOf(state);
+  const range = (begin: number, end: number) => ({ from: Math.min(begin, length), to: Math.min(Math.max(end, begin + 1), length) });
+  return [
+    ...errors.map((e): Diagnostic => ({
+      ...range(e.begin, e.end),
+      severity: e.ambiguous ? 'info' : 'error',
+      message: e.message,
+      source: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // the static error: a syntax error
+    })),
+    ...problems.map((p): Diagnostic => ({ ...range(p.begin, p.end), severity: 'error', message: p.message, source: p.code })),
+    ...warnings.map((w): Diagnostic => ({ ...range(w.begin, w.end), severity: w.severity === 'hint' ? 'info' : 'warning', message: w.message, source: w.code })),
+  ];
 }
 
 export const lint = [analysisField, linter(view => diagnosticsOf(view.state), { delay: 0 })];

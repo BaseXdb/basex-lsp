@@ -1,0 +1,130 @@
+import type { Classifier } from './classify.ts';
+import { builtinsByKey, builtinsIn } from './functions.ts';
+import { PREDECLARED_URIS } from './navigate.ts';
+import { isBuiltInType } from './types.ts';
+import type { Analysis, Occurrence, Problem } from './model.ts';
+
+const FN = 'http://www.w3.org/2005/xpath-functions';
+const LOCAL = 'http://www.w3.org/2005/xquery-local-functions';
+const ERR = 'http://www.w3.org/2005/xqt-errors';
+
+/** What the classifier has found out about the module besides the analysis. */
+export type Facts = Pick<Classifier, 'prefixes' | 'elementNamespaces' | 'schemas' | 'annotations' | 'elementDefaults'>;
+
+/** The text of the allowed arities, as BaseX words it: `1`, `1 or 2`, `1-3`, `at least 2`; a negative arity is a minimum. */
+export function arityText(arities: number[]): string {
+  const sorted = [...new Set(arities)].sort((a, b) => a - b);
+  if (sorted.length === 1 && sorted[0] < 0) return `at least ${-sorted[0]}`;
+  if (sorted.length > 2 && sorted.at(-1)! - sorted[0] + 1 === sorted.length) return `${sorted[0]}-${sorted.at(-1)}`;
+  return sorted.length > 1 ? `${sorted.slice(0, -1).join(', ')} or ${sorted.at(-1)}` : `${sorted[0]}`;
+}
+
+/** The problem of a call or reference of a function that is not there. */
+export const unknownFunction = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0017', message: `Unknown function: ${o.name}.` });
+
+/** The problem of a call or reference of a function that is there, but not with the number of arguments of the call; `arities` are those allowed. */
+export function wrongArity(o: Occurrence, arities: number[]): Problem {
+  const arity = o.arity ?? 0;
+  const supplied = o.reference ? `Arity ${arity}` : `${arity} ${arity === 1 ? 'argument' : 'arguments'}`;
+  return { begin: o.begin, end: o.end, code: 'XPST0017', message: `${o.name}: ${supplied} supplied, ${arityText(arities)} expected.` };
+}
+
+/** The problem of a type that is not known. */
+export const unknownType = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0051', message: `Unknown type: ${o.name}.` });
+
+/** The problem of a variable that is not declared. */
+export const undeclaredVariable = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0008', message: `Undeclared variable: $${o.name}.` });
+
+/** The arities of the declared functions, from their numbers of required parameters up to their numbers of parameters. */
+export const declaredArities = (functions: Occurrence[]): number[] =>
+  functions.flatMap(d => Array.from({ length: d.arity! - d.required! + 1 }, (_, i) => d.required! + i));
+
+/**
+ * The static errors of a module that BaseX would raise before evaluating it, as far as they can be found from the module
+ * alone: names that are not declared, a function that is not there or not with this number of arguments, a function that
+ * is declared twice. What depends on other modules is left out, as it cannot be
+ * told here: whatever has the namespace of an import. A syntax error stops BaseX before these, and so it does here.
+ */
+export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurrences' | 'names' | 'imports'>, facts: Facts): Problem[] {
+  const { occurrences, names, imports } = analysis;
+  const problems: Problem[] = [];
+  // the modules of BaseX are known here; the namespaces of the other imports are for the language server to look at
+  const importedUris = new Set(imports.map(i => i.namespace.text).filter(uri => !PREDECLARED_URIS.has(uri)));
+
+  // XPST0081: a prefix that is not bound, neither by the prolog nor by an enclosing direct element
+  const unbound = facts.prefixes.filter(p => !names.bound(p.prefix)
+    && !facts.elementNamespaces.some(n => n.prefix === p.prefix && n.begin <= p.begin && p.end <= n.end));
+  for (const { begin, end, prefix } of unbound) problems.push({ begin, end, code: 'XPST0081', message: `Namespace prefix not declared: ${prefix}.` });
+  const hasUnbound = (o: Occurrence) => unbound.some(u => o.begin <= u.begin && u.end <= o.end);   // reported already: no more errors for the name
+  // the innermost enclosing direct element that binds the prefix of a name; it wins over the prolog
+  const binding = (o: Occurrence) => o.name.startsWith('Q{') ? undefined : facts.elementNamespaces
+    .filter(n => n.begin <= o.begin && o.end <= n.end && o.name.startsWith(`${n.prefix}:`)).sort((a, b) => b.begin - a.begin)[0];
+  // a type name that the default namespace of an enclosing element gives a namespace: not known here
+  const defaulted = (o: Occurrence) => o.kind === 'type' && !o.name.includes(':') && !o.name.startsWith('Q{')
+    && facts.elementDefaults.some(n => n.begin <= o.begin && o.end <= n.end);
+  /** The namespace and the identity of a name, where the element that binds its prefix is taken into account. */
+  const namespace = (o: Occurrence) => { const b = binding(o); return b ? b.uri : names.namespace(o); };
+  const key = (o: Occurrence) => {
+    const b = binding(o);
+    return b ? `${o.kind} ${b.uri ? `{${b.uri}}` : ''}${o.name.slice(o.name.indexOf(':') + 1)}` : names.key(o);
+  };
+  const unjudged = (o: Occurrence) => { const b = binding(o); return (b && b.uri === undefined) || defaulted(o); };   // a dynamic URI: not known
+
+  // XPST0008: a variable that is not declared in any scope that contains its use
+  for (const o of occurrences) {
+    if (o.kind !== 'variable' || o.declaration || o.target >= 0 || hasUnbound(o) || unjudged(o)) continue;
+    const uri = namespace(o);
+    if (binding(o) && occurrences.some(d => d.kind === 'variable' && d.declaration && names.key(d) === key(o))) continue;
+    if (uri !== undefined && (importedUris.has(uri) || uri === ERR)) continue;   // another module, or `$err:code` in a catch clause
+    problems.push(undeclaredVariable(o));
+  }
+
+  // XPST0017: a function that is unknown, or not known with this number of arguments
+  const declared = occurrences.filter(o => o.kind === 'function' && o.declaration);
+  const types = new Set(occurrences.filter(o => o.kind === 'type' && o.declaration).map(o => names.key(o).slice('type '.length)));
+  for (const o of occurrences) {
+    if (o.kind !== 'function' || o.declaration || hasUnbound(o) || unjudged(o)) continue;
+    const uri = namespace(o);
+    // a namespace without a scheme (`java.util.Random`, `de/bottlecaps/Parser`) may be the name of a Java class, whose functions are not known here
+    if (uri !== undefined && (!uri.includes(':') || uri.startsWith('java:') || importedUris.has(uri) || (PREDECLARED_URIS.has(uri) && uri !== LOCAL && builtinsIn(uri).length === 0))) continue;
+    // an unprefixed name is looked up in no namespace first, and then in `fn`
+    const keys = [key(o)];
+    if (names.fallsBackToFn(o)) keys.push(`function {${FN}}${o.name}`);
+    const arity = o.arity ?? 0;
+    const own = keys.map(k => declared.filter(d => names.key(d) === k));
+    const builtin = keys.map(k => builtinsByKey(k));
+    const fits = (d: Occurrence) => arity >= d.required! && arity <= d.arity!;
+    if (o.keywords && (own.flat().length || builtin.flat().length)) continue;   // the arity does not say which parameters are supplied
+    if (own[0].some(fits) || builtin.flat().some(b => arity >= b.required && (b.variadic || arity <= b.params.length))) continue;
+    const arities = builtin.flat().length   // of the built-in functions, if there are some, as BaseX picks them over declared ones
+      ? builtin.flat().flatMap(b => b.variadic ? [-b.required] : Array.from({ length: b.params.length - b.required + 1 }, (_, i) => b.required + i))
+      : declaredArities(own.flat());
+    // no function of the name: but the name may be the constructor function of a declared type, or of a type of an imported schema
+    if (!arities.length && (types.has(keys[0].slice('function '.length)) || facts.schemas)) continue;
+    problems.push(arities.length ? wrongArity(o, arities) : unknownFunction(o));
+  }
+
+  // XPST0051: a type that is neither built in, nor declared here, nor (as far as can be told) in an imported module or schema
+  const declaredTypes = new Set(occurrences.filter(o => o.kind === 'type' && o.declaration).map(o => names.key(o)));
+  for (const o of occurrences) {
+    if (o.kind !== 'type' || o.declaration || hasUnbound(o) || unjudged(o) || facts.schemas) continue;
+    if (facts.annotations.some(a => a.begin <= o.begin && o.end <= a.end)) continue;   // a type annotation: another error in BaseX, and a schema type that it cannot know
+    const uri = namespace(o);
+    if (uri !== undefined && (!uri.includes(':') || uri.startsWith('java:') || importedUris.has(uri))) continue;   // as for functions
+    if (declaredTypes.has(key(o)) || (uri !== undefined && isBuiltInType(uri, o.name.slice(o.name.lastIndexOf(':') + 1).replace(/^.*}/, '')))) continue;
+    problems.push(unknownType(o));
+  }
+
+  // XQST0034: two declarations of a function with the same name, whose numbers of parameters overlap
+  const byKey = new Map<string, Occurrence[]>();
+  for (const d of declared) {
+    const key = names.key(d), same = byKey.get(key) ?? [];
+    if (same.some(e => d.required! <= e.arity! && e.required! <= d.arity!)) {
+      problems.push({ begin: d.begin, end: d.end, code: 'XQST0034', message: `Duplicate declaration of function ${d.name}.` });
+    }
+    same.push(d);
+    byKey.set(key, same);
+  }
+
+  return problems.sort((a, b) => a.begin - b.begin || a.end - b.end);
+}

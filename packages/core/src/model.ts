@@ -45,6 +45,8 @@ export interface Occurrence {
   kind: 'variable' | 'function' | 'type'; name: string; begin: number; end: number; declaration: boolean;
   target: number;
   arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
+  keywords?: boolean;   // a call with keyword arguments: its arity does not say which parameters are supplied
+  reference?: boolean;   // a function reference `f#2`, not a call
   scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
 }
 
@@ -52,6 +54,8 @@ export interface Occurrence {
 export interface Names {
   /** The namespace URI of the name of an occurrence, if it has one. */
   namespace(o: Occurrence): string | undefined;
+  /** Whether a prefix is bound: predeclared, or declared in the prolog. */
+  bound(prefix: string): boolean;
   /** Whether an unprefixed function name falls back to the `fn` namespace: it does unless a default function namespace is declared, even an empty one. */
   fallsBackToFn(o: Occurrence): boolean;
   /** The identity of the name of an occurrence: its kind, namespace URI and local name. */
@@ -66,4 +70,16 @@ export interface Analysis {
   imports: Import[];           // the module imports
   names: Names;                // how the names of the module are expanded
   baseUri?: string;            // the base URI declared in the prolog
+  warnings: Warning[];         // what is valid but may fail or surprise when evaluated; none if there are syntax errors
+  problems: Problem[];         // the static errors that BaseX would report; none if there are syntax errors, as then it reports no others
 }
+
+/** A situation that BaseX accepts when it compiles the query, but that may fail or surprise when the query is evaluated. */
+export interface Warning {
+  begin: number; end: number; code: string; message: string;
+  severity: 'warning' | 'hint';   // a hint is for what is merely superfluous
+  unnecessary?: boolean;   // the code is not needed: editors may fade it out
+}
+
+/** A static error that BaseX reports for a query before it is evaluated, found without evaluating anything. */
+export interface Problem { begin: number; end: number; code: string; message: string }

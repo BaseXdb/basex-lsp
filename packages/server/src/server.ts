@@ -1,5 +1,5 @@
 import {
-  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, SymbolKind, FoldingRangeKind,
+  createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, DiagnosticTag, SymbolKind, FoldingRangeKind,
   SemanticTokensBuilder, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -8,7 +8,7 @@ import {
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
-import { importedDeclaration } from './imports.ts';
+import { importedDeclaration, importedProblems } from './imports.ts';
 import { snippetOf } from './snippet.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -257,6 +257,21 @@ function validate(document: TextDocument) {
         // an ambiguity is a limitation of the grammar, and no reason to call the text wrong
         severity: e.ambiguous ? DiagnosticSeverity.Hint : DiagnosticSeverity.Error,
         code: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // static error: syntax error
+        source: 'xquery',
+      })),
+      ...[...analysis.problems, ...importedProblems(analysis, document.uri, loadModule, repository)].map(p => ({
+        range: rangeOf(document, p.begin, p.end),
+        message: p.message,
+        severity: DiagnosticSeverity.Error,
+        code: p.code,   // the static error of XQuery, as BaseX would report it
+        source: 'xquery',
+      })),
+      ...analysis.warnings.map(w => ({
+        range: rangeOf(document, w.begin, w.end),
+        message: w.message,
+        severity: w.severity === 'hint' ? DiagnosticSeverity.Hint : DiagnosticSeverity.Warning,
+        tags: w.unnecessary ? [DiagnosticTag.Unnecessary] : undefined,
+        code: w.code,
         source: 'xquery',
       })),
       ...moduleProblems(analysis.imports, document.uri, analysis.baseUri, repository).map(p => ({
