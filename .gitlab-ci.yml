@@ -1,4 +1,4 @@
-# Tests basex-lsp and builds the VS Code, the CodeMirror and the Eclipse packages, each in a job of its own.
+# Tests basex-lsp and builds the VS Code, the CodeMirror and the Eclipse packages and the script of the DBA editor (basex-cm6), each in a job of its own.
 
 default:
   image: node:22   # the tests need Node 22.7 or later
@@ -28,7 +28,7 @@ package:vscode:
   stage: package
   script:
     - npm ci
-    - npm run package
+    - npm run package:vscode
   artifacts:
     name: "basex-lsp-vsix-$CI_COMMIT_SHORT_SHA"
     paths:
@@ -44,6 +44,18 @@ package:codemirror:
     name: "basex-codemirror-lang-xquery-$CI_COMMIT_SHORT_SHA"
     paths:
       - dist/*.tgz
+    expire_in: 30 days
+
+# the editor of the DBA: BaseX copies the script into its sources and records the commit that it was built from (see its banner)
+package:cm6:
+  stage: package
+  script:
+    - npm ci
+    - npm run package:cm6
+  artifacts:
+    name: "basex-cm6-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/basex-cm6-*.js
     expire_in: 30 days
 
 package:eclipse:

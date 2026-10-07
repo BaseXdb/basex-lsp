@@ -41,7 +41,8 @@ import only what the table says (the test `test/architecture.test.mts` checks it
 | `editors/vscode` | the VS Code extension: manifest, client, TextMate grammar | Node, `vscode`, `vscode-languageclient` |
 | `editors/eclipse` | the Eclipse plugin: file type, the LSP4E launcher (Java); its TM4E grammar is made from the one of VS Code | |
 | `editors/codemirror` | the CodeMirror 6 package (published as `@basex/codemirror-lang-xquery`): the language pack | `core`, CodeMirror, Lezer |
-| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, CodeMirror and its themes |
+| `editors/basex-cm6` | the editor of the BaseX DBA, built into the script `dist/basex-cm6-<version>.js` (private, not published) | the package, CodeMirror, Lezer, its theme |
+| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, the XML/Markdown composition of `basex-cm6`, CodeMirror and its themes |
 | `assets/` | what editors share: `language-configuration.json` (comments, brackets, the pairs that are closed when typed), the logo | |
 | `grammar/` | the EBNF grammar, copied from the REx repository | |
 | `scripts/` | build, packaging, grammar, versions | |
@@ -98,13 +99,15 @@ boundaries as well: the core is compiled without Node and DOM types.
 
 ```
 npm install
-npm run build            # bundle server and client: packages/server/out/server.cjs, editors/vscode/out/
+npm run build            # bundle server, client and CodeMirror package: packages/server/out/server.cjs, editors/vscode/out/, editors/codemirror/dist/
 npm run clean            # remove the build artifacts: the out/ folders, what the build copies into editors/vscode, dist/
 npm run typecheck        # every package, with its own settings
 npm test                 # build, then the tests (node:test)
-npm run package          # typecheck + build + dist/basex-lsp-<version>.vsix
-npm run install:code     # package, then install the .vsix into VS Code (default profile)
+npm run package:vscode   # typecheck + build + dist/basex-lsp-<version>.vsix
+npm run install:vscode   # package:vscode, then install the .vsix into VS Code (default profile)
 npm run package:codemirror # typecheck + build + dist/basex-codemirror-lang-xquery-<version>.tgz
+npm run build:cm6        # dist/basex-cm6-<version>.js, the editor of the DBA, without the checks
+npm run package:cm6      # typecheck, then build:cm6
 npm run eclipse:libs     # download the jars that the Eclipse plugin is compiled against, into out/eclipse-libs
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs a JDK, and those jars or ECLIPSE_HOME)
 npm run build:web        # the playground: apps/web/out/index.html
@@ -114,6 +117,10 @@ npm run grammar:update   # fetch the grammar from the REx repository, then regen
 npm run grammar:generate # regenerate packages/core/src/parser/XQuery.ts only
 npm run builtins         # regenerate packages/core/src/builtins.ts from an installed BaseX (`basex` on the PATH; needs the online docs for links)
 ```
+
+The names follow a rule: `build*` creates development output (the bundles, the playground, the script of the DBA editor), and `package:*` checks and
+creates a deliverable (the `.vsix`, the `.tgz`, the jar, the script). A package step may do more than the typecheck, such as the checks of the contents of the
+`.vsix` and the `.tgz`.
 
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens. The launch builds
   first, and runs the extension from `editors/vscode`.
@@ -172,7 +179,7 @@ rejects SVG images there, so `scripts/package-vscode.mjs` packages a copy that u
 pointing into the GitLab repository. `.gitlab-ci.yml` runs the tests, and builds the `.vsix` (job `package:vscode`) and the CodeMirror `.tgz` (job
 `package:codemirror`) as artifacts, each with its own download in the pipeline (the latest on `main`:
 `<project>/-/jobs/artifacts/main/download?job=package:vscode`) and the Eclipse jar (job
-`package:eclipse`, which installs a JDK and downloads the jars the plugin is compiled against).
+`package:eclipse`, which installs a JDK and downloads the jars the plugin is compiled against), and `dist/basex-cm6-<version>.js` (job `package:cm6`).
 
 ## Tests
 

@@ -3,7 +3,10 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
-    "paths": { "@basex/codemirror-lang-xquery": ["../../editors/codemirror/src/index.ts"] }
+    "paths": {
+      "@basex/codemirror-lang-xquery": ["../../editors/codemirror/src/index.ts"],
+      "basex-cm6/xml-markdown": ["../../editors/basex-cm6/src/xml-markdown.ts"]
+    }
   },
   "include": ["*.ts"]
 }

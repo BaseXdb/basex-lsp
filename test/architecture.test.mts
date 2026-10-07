@@ -22,8 +22,12 @@ const rules: { folder: string; description: string; allowed: (specifier: string)
     allowed: s => s.startsWith('.') || s === '@basex/core' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
   },
   {
+    folder: 'editors/basex-cm6/src', description: 'the DBA editor imports its own files, the CodeMirror package, CodeMirror, Lezer, and its theme',
+    allowed: s => s.startsWith('.') || s === '@basex/codemirror-lang-xquery' || s === '@fsegurai/codemirror-theme-bundle' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
+  },
+  {
     folder: 'apps/web', description: 'the playground imports its own files, the core, the CodeMirror package, CodeMirror, and its themes',
-    allowed: s => s.startsWith('.') || s === '@basex/core' || s === '@basex/codemirror-lang-xquery' || s === 'codemirror' || s === '@fsegurai/codemirror-theme-bundle' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
+    allowed: s => s.startsWith('.') || s === '@basex/core' || s === '@basex/codemirror-lang-xquery' || s === 'basex-cm6/xml-markdown' || s === 'codemirror' || s === '@fsegurai/codemirror-theme-bundle' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
   },
 ];
 

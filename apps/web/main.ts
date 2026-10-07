@@ -10,7 +10,7 @@ import { basicSetup } from 'codemirror';
 import { xquery, xqueryOutline } from '@basex/codemirror-lang-xquery';
 import { samples } from './samples.ts';
 import csvFunctions from './samples/csv-functions.txt';
-import { xmlMarkdown } from './xml-markdown.ts';
+import { xmlMarkdown } from 'basex-cm6/xml-markdown';
 import { themes, type Theme } from './themes.ts';
 
 const outline = document.getElementById('outline') as HTMLUListElement;

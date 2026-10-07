@@ -8,6 +8,9 @@
  * Markdown gets them as one text, and XQuery gets the references, which it takes for what they stand for.
  */
 import { LanguageDescription, LanguageSupport } from '@codemirror/language';
+import { html } from '@codemirror/lang-html';
+import { javascript } from '@codemirror/lang-javascript';
+import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { xml, xmlLanguage } from '@codemirror/lang-xml';
 import { parseMixed, type Input, type SyntaxNode, type SyntaxNodeRef } from '@lezer/common';
@@ -16,10 +19,15 @@ import { xqueryEmbedded } from '@basex/codemirror-lang-xquery';
 const EXCLUDED = new Set(['pre', 'code', 'call', 'result', 'xmlsyntax', 'query']);
 const TEXT = new Set(['Text', 'EntityReference', 'CharacterReference']);
 
-const markdownSupport = markdown({
+/** The languages of fenced blocks, by the aliases that the info string may have. */
+export const markdownSupport = markdown({
   codeLanguages: [
-    LanguageDescription.of({ name: 'XQuery', alias: ['xquery', 'xq', 'xqm'], support: xqueryEmbedded({ xmlEntities: true }) }),   // in an XML page, `=&gt;` is `=>`
+    LanguageDescription.of({ name: 'XQuery', alias: ['xquery', 'xq', 'xqm', 'xquery-fiddle'], support: xqueryEmbedded({ xmlEntities: true }) }),   // in an XML page, `=&gt;` is `=>`
     LanguageDescription.of({ name: 'XML', alias: ['xml', 'xhtml', 'svg'], support: xml() }),
+    LanguageDescription.of({ name: 'HTML', alias: ['html'], support: html() }),
+    LanguageDescription.of({ name: 'JSON', alias: ['json'], support: json() }),
+    LanguageDescription.of({ name: 'JavaScript', alias: ['javascript', 'js'], support: javascript() }),
+    LanguageDescription.of({ name: 'TypeScript', alias: ['typescript', 'ts'], support: javascript({ typescript: true }) }),
   ],
 });
 

@@ -12,6 +12,7 @@
     "packages/*",
     "editors/vscode",
     "editors/codemirror",
+    "editors/basex-cm6",
     "apps/*"
   ],
   "scripts": {
@@ -22,11 +23,13 @@
     "clean": "node scripts/clean.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "version": "node scripts/version.mjs",
-    "package": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
+    "package:vscode": "npm run typecheck && npm run build && node scripts/package-vscode.mjs",
     "package:codemirror": "npm run typecheck && npm run build && node scripts/package-codemirror.mjs",
+    "build:cm6": "node scripts/build-cm6.mjs",
+    "package:cm6": "npm run typecheck && npm run build:cm6",
     "eclipse:libs": "node scripts/fetch-eclipse-libs.mjs",
     "package:eclipse": "npm run typecheck && npm run build && node scripts/package-eclipse.mjs",
-    "install:code": "npm run package && node scripts/install.mjs",
+    "install:vscode": "npm run package:vscode && node scripts/install.mjs",
     "test": "node scripts/build.mjs && node --experimental-transform-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --disable-warning=ExperimentalWarning --test \"packages/*/test/*.test.mts\" \"editors/*/test/*.test.mts\" \"test/*.test.mts\"",
     "grammar:update": "node scripts/grammar.mjs update",
     "grammar:generate": "node scripts/grammar.mjs generate"

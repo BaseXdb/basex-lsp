@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 
 const projects = [
   'packages/core', 'packages/core/test', 'packages/server', 'packages/server/test',
-  'editors/vscode', 'editors/vscode/test', 'editors/codemirror', 'editors/codemirror/test', 'apps/web',
+  'editors/vscode', 'editors/vscode/test', 'editors/codemirror', 'editors/codemirror/test', 'editors/basex-cm6', 'editors/basex-cm6/test', 'apps/web',
 ];
 let failed = false;
 for (const project of projects) {

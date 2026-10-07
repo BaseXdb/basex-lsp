@@ -70,6 +70,9 @@ repository, then in the Extensions view choose *...* → *Install from VSIX...*,
 **CodeMirror 6** (web editors): the package `@basex/codemirror-lang-xquery`, `basex-codemirror-lang-xquery-<version>.tgz` in the artifacts of the
 build pipeline, has the same analysis in the browser, without a server. See [editors/codemirror/README.md](editors/codemirror/README.md).
 
+**BaseX DBA**: `basex-cm6-<version>.js`, the editor of the DBA (CodeMirror 6 with this language support), is built in the pipeline too. See
+[editors/basex-cm6/README.md](editors/basex-cm6/README.md).
+
 **Other editors**: see [below](#using-the-server-in-other-editors).
 
 ## Settings

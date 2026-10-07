@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const manifests = () => [
-  'package.json', 'editors/vscode/package.json', 'editors/codemirror/package.json',
+  'package.json', 'editors/vscode/package.json', 'editors/codemirror/package.json', 'editors/basex-cm6/package.json',
   ...readdirSync('packages').map(d => `packages/${d}/package.json`),
   ...readdirSync('apps').map(d => `apps/${d}/package.json`),
 ].filter(f => existsSync(f));
