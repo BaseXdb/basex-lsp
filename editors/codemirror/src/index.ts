@@ -48,14 +48,24 @@ export function xqueryOutline(state: EditorState): XQueryDeclaration[] {
   return analysis ? analysis.declarations.map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
 }
 
+/** The options of `xqueryEmbedded()`. */
+export interface XQueryEmbeddedConfig {
+  /**
+   * The text is the text of an XML document, in which the character references are written for `<`, `>`, `&` and the quotes
+   * (`$a =&gt; f()`), and these are what the XQuery has: so that the references are replaced for the parser, and the tokens that contain them
+   * cover them in the text. Where the text is Markdown without XML, `&gt;` is what it is, and nothing is replaced (the default).
+   */
+  xmlEntities?: boolean;
+}
+
 /**
  * XQuery for use inside of another language, such as the fenced blocks of Markdown: register it as the language of a code block, for
  * example in `markdown({ codeLanguages: [LanguageDescription.of({ name: 'XQuery', alias: ['xquery'], support: xqueryEmbedded() })] })`.
  * The tokens get their colours from the highlight style of the editor, as with `xquery()`, from a shallow tree of the REx parser; the
  * other features of `xquery()` (errors, completion, hover, ...) are not part of it, as they work on a whole document.
  */
-export function xqueryEmbedded(): LanguageSupport {
-  return createEmbedded();
+export function xqueryEmbedded(config: XQueryEmbeddedConfig = {}): LanguageSupport {
+  return createEmbedded(!!config.xmlEntities);
 }
 
 /** The XQuery language: its data (comment syntax, brackets) for the extensions that ask for it. */

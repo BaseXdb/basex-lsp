@@ -116,3 +116,53 @@ test('a long block in a quotation, which has a range for each line, gets the tok
   assert.ok(plain.length > 2000);
   assert.deepEqual(quoted.map(([text, classes]) => [text, classes]), plain.map(([text, classes]) => [text, classes]));
 });
+
+// in an XML page, the character references are those of XML: `&gt;` is `>` for the XQuery that is in the fenced block
+const entityFences = [LanguageDescription.of({ name: 'XQuery', alias: ['xquery'], support: xqueryEmbedded({ xmlEntities: true }) })];
+const entityMarkdown = markdown({ codeLanguages: entityFences });
+// the XML parser makes a Text node of what is between two references, so that Markdown on each of them would cut a block at them: the Markdown of an element is
+// the text of the element, with its references, as one text (an overlay)
+const xmlMarkdownEntities = xmlLanguage.configure({
+  wrap: parseMixed(node => {
+    if (node.name !== 'Element') return null;
+    const { from, to } = node;   // the reference moves on with the walk through the tree: what the element is is kept
+    const text = ['Text', 'EntityReference', 'CharacterReference'];
+    return { parser: entityMarkdown.language.parser, overlay: part => text.includes(part.name) && part.node.parent?.from === from && part.node.parent?.to === to };
+  }),
+});
+
+test('with xmlEntities, the character references of XML are what they stand for, and the tokens that contain them cover them', () => {
+  const state = stateOf('<p>\n```xquery\nlet $o := $i =&gt; csv:parse($x) return $o\n```\n</p>', xmlMarkdownEntities);
+  assert.deepEqual(withClass(state, 'tok-keyword'), ['let', 'return']);
+  assert.ok(withClass(state, 'tok-operator').includes('=&gt;'), JSON.stringify(withClass(state, 'tok-operator')));   // the arrow, as one token with its reference
+  assert.ok(withClass(state, 'tok-namespace').includes('csv'));
+  // a constructor, written as XML text has to write it
+  const element = stateOf('<p>\n```xquery\n&lt;b a="x"/&gt;\n```\n</p>', xmlMarkdownEntities);
+  assert.deepEqual(withClass(element, 'tok-punctuation').filter(text => text.includes('&')), ['&lt;', '/&gt;']);
+  assert.ok(withClass(element, 'tok-string').includes('"x"'));
+});
+
+test('without the option, a reference is text, as in Markdown that is no XML', () => {
+  const state = stateOf('```xquery\nlet $o := $i =&gt; f() return $o\n```\n');
+  assert.ok(!withClass(state, 'tok-operator').includes('=&gt;'));
+});
+
+test('the references of the numbers, and those beyond the plane, are one token each with their text; the tokens are those of the literal characters', () => {
+  const literal = '"a>b", 1 > 0, "\u{1F600}", \'x\' || "q", 1 < 2';
+  const written = '&quot;a&gt;b&quot;, 1 &#62; 0, &quot;&#x1F600;&quot;, &apos;x&apos; || &quot;q&quot;, 1 &#x3C; 2';
+  const classes = (doc: string, language = markdownSupport.language) => coloured(stateOf('```xquery\n' + doc + '\n```\n', language)).map(([, classes]) => classes);
+  assert.deepEqual(classes(written, entityMarkdown.language), classes(literal));
+  const state = stateOf('```xquery\n' + written + '\n```\n', entityMarkdown.language);
+  assert.ok(withClass(state, 'tok-string').includes('&quot;&#x1F600;&quot;') || withClass(state, 'tok-string').some(text => text.includes('&#x1F600;')));
+  assert.ok(withClass(state, 'tok-operator').includes('&#62;') && withClass(state, 'tok-operator').includes('&#x3C;'));
+});
+
+test('an edit in a fenced block with references colours the new text where it is', () => {
+  const doc = '<p>\n```xquery\nlet $a := 1 return $a =&gt; f()\n```\n</p>';
+  const state = stateOf(doc, xmlMarkdownEntities);
+  const at = doc.indexOf('return');
+  const edited = state.update({ changes: { from: at, to: at + 'return'.length, insert: 'where $a &lt; 3 return' } }).state;
+  assert.deepEqual(withClass(edited, 'tok-keyword'), ['let', 'where', 'return']);
+  assert.ok(withClass(edited, 'tok-operator').includes('&lt;') && withClass(edited, 'tok-operator').includes('=&gt;'));
+  for (const [text] of coloured(edited)) assert.ok(edited.doc.toString().includes(text), text);
+});

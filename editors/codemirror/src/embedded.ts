@@ -11,6 +11,31 @@ const nodes = tokenTypes.map((type, i) => NodeType.define({ id: i + 1, name: typ
 const nodeSet = new NodeSet([top, ...nodes]).extend(styleTags(Object.fromEntries(tokenTypes.map(type => [type, TAGS[type]]))));
 const idOf = new Map(tokenTypes.map((type, i) => [type, i + 1]));
 
+/** What an XML character reference stands for, if it is one: the five predefined entities, and numbers. */
+const ENTITY = /&(?:(lt|gt|amp|quot|apos)|#(\d+)|#x([0-9A-Fa-f]+));/g;
+const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+
+/**
+ * The text with the character references of XML replaced by their characters, and for each character of the result the extent of the
+ * source that it comes from: a character that a reference stands for is its whole reference, so that a token that contains it covers
+ * the reference in the source. The arrays are absent where there is nothing to replace.
+ */
+function decodeEntities(text: string): { text: string; begin?: Int32Array; end?: Int32Array } {
+  if (!text.includes('&')) return { text };
+  let decoded = '', at = 0;
+  const begin: number[] = [], end: number[] = [];
+  const copy = (to: number) => { for (; at < to; at++) { decoded += text[at]; begin.push(at); end.push(at + 1); } };
+  for (const match of text.matchAll(ENTITY)) {
+    const index = match.index!;
+    const code = match[1] ? NAMED[match[1]] : String.fromCodePoint(Math.min(0x10FFFF, match[2] ? Number(match[2]) : parseInt(match[3], 16)));
+    copy(index);
+    at = index + match[0].length;
+    for (let i = 0; i < code.length; i++) { decoded += code[i]; begin.push(index); end.push(at); }   // a character beyond the plane is two units
+  }
+  copy(text.length);
+  return { text: decoded, begin: Int32Array.from(begin), end: Int32Array.from(end) };
+}
+
 /**
  * The parser of XQuery for the places where it is nested in another language, such as a fenced block in Markdown: a shallow tree
  * with a node for each token that has a colour, made from the tokens of the REx parser. The ranges that it is given are those of the
@@ -23,6 +48,8 @@ const idOf = new Map(tokenTypes.map((type, i) => [type, i + 1]));
  * own, the parse is seen as not done, with the position that it is at, and the rest is parsed later.
  */
 class EmbeddedParser extends Parser {
+  constructor(private readonly xmlEntities: boolean) { super(); }
+
   createParse(input: Input, _fragments: readonly TreeFragment[], ranges: readonly { from: number; to: number }[]): PartialParse {
     const start = ranges[0].from, end = ranges[ranges.length - 1].to;
     let stoppedAt: number | null = null, tokens: [number, number, number][] | null = null, built: { limit: number; tree: Tree } | null = null, done = false;
@@ -39,8 +66,11 @@ class EmbeddedParser extends Parser {
         return piece;
       });
       const found: [number, number, number][] = [];
+      const decoded = this.xmlEntities ? decodeEntities(text) : { text };
       let first = 0;   // the spans and the ranges are both in the order of the text: the first range that a span can reach only moves on
-      for (const span of tokenSpans(text)) {
+      for (const parsed of tokenSpans(decoded.text)) {
+        // the extent in the text of the ranges, where a character reference was one character
+        const span = decoded.begin ? { ...parsed, begin: decoded.begin[parsed.begin], end: decoded.end![parsed.end - 1] } : parsed;
         while (first < pieces.length && pieces[first].at + (pieces[first].to - pieces[first].from) <= span.begin) first++;
         for (let i = first; i < pieces.length && pieces[i].at < span.end; i++) {   // the part of the span that lies in this range, in the positions of the document
           const piece = pieces[i], begin = Math.max(span.begin, piece.at), finish = Math.min(span.end, piece.at + (piece.to - piece.from));
@@ -78,4 +108,4 @@ class EmbeddedParser extends Parser {
 }
 
 /** The support of the language that `xqueryEmbedded()` of the package returns. */
-export const createEmbedded = (): LanguageSupport => new LanguageSupport(new Language(languageData, new EmbeddedParser(), [], 'xquery'));
+export const createEmbedded = (xmlEntities: boolean): LanguageSupport => new LanguageSupport(new Language(languageData, new EmbeddedParser(xmlEntities), [], 'xquery'));

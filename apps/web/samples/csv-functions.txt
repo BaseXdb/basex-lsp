@@ -53,7 +53,17 @@ let $text := file:read-text('addressbook.csv')
 return csv:parse($text, { 'header': true() })
 ```
 
-**Example 2:** Convert CSV data to XQuery and returns distinct column values:
+**Example 2:** Convert some CSV data to XML and back, and check if the input and output are equal. The expected result is `true`:
+
+**Query:**
+```xquery
+let $options := { 'lax': false() }
+let $input := file:read-text('some-data.csv')
+let $output := $input =&gt; csv:parse($options) =&gt; csv:serialize($options)
+return $input eq $output
+```
+
+**Example 3:** Convert CSV data to XQuery and returns distinct column values:
 
 **Query:**
 ```xquery

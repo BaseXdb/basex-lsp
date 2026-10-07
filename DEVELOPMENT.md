@@ -151,7 +151,7 @@ once per change and all features share. One file per feature:
 | --- | --- |
 | `index.ts` | `xquery(config)`, `xqueryLanguage`, `XQueryConfig`: everything that the package exports, defined here, so that `index.d.ts` is self-contained |
 | `language.ts` | the `Language`, its data (comments, brackets), and the flat parser |
-| `embedded.ts` | `xqueryEmbedded()`: the language for a nested use (Markdown blocks): a shallow tree of tokens (`tokenSpans` of the core), for the mixed parsers of Lezer |
+| `embedded.ts` | `xqueryEmbedded()`: the language for a nested use (Markdown blocks): a shallow tree of tokens (`tokenSpans` of the core), for the mixed parsers of Lezer; with `xmlEntities`, the character references of XML are replaced for the parser, and the tokens cover them |
 | `highlight.ts` | a mark per token, with the class that the highlight style gives to the Lezer tag of the token type, plus `cm-xq-<type>` |
 | `lint.ts`, `fold.ts` | error marks (an ambiguity as information), folding |
 | `completion.ts`, `hover.ts`, `signature.ts`, `dom.ts` | the features of `help.ts` and `completionsAt` of the core, and the DOM of their tooltips |

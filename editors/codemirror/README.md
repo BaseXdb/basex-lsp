@@ -65,7 +65,15 @@ markdown({ codeLanguages: [LanguageDescription.of({ name: 'XQuery', alias: ['xqu
 The nested text is parsed by the REx parser, and the tokens become a shallow Lezer tree with the same highlight tags as in `xquery()`, so
 that the colours come from the highlight style of the editor, and `highlightTree` works for static highlighting as well. It works on the
 ranges that the mixed parser hands over (a block in a quotation is one text of several ranges), and the language data (comments, closers)
-is that of XQuery. It offers no errors, completion or hover: those belong to the whole-document `xquery()`, which an ordinary editor
+is that of XQuery.
+
+In an XML page whose text is Markdown (the pages of the BaseX wiki), the XQuery in a fenced block is written with the character references
+of XML (`$input =&gt; csv:parse($options)`). `xqueryEmbedded({ xmlEntities: true })` takes them for what they stand for, and the token that
+contains one covers it. The XML parser makes a text node of what is between two references, so that Markdown on each text node would cut
+a fenced block at every reference: parse the text of an element, with its references, as one text (an overlay of `Text`,
+`EntityReference` and `CharacterReference` nodes); `apps/web/xml-markdown.ts` shows how.
+
+It offers no errors, completion or hover: those belong to the whole-document `xquery()`, which an ordinary editor
 uses, and which does not analyze anything twice for it.
 
 ## Colours
