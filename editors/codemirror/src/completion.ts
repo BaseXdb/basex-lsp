@@ -1,7 +1,7 @@
 import { snippet, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { EditorState } from '@codemirror/state';
 import { completionsAt, type Completion as Proposal } from '@basex/core';
-import { analysisField, analysisOf, maskedIn } from './analysis.ts';
+import { analysisField, analysisOf, maskedIn, tooLarge } from './analysis.ts';
 import { signatureDom } from './dom.ts';
 
 /** A call with a placeholder for each required parameter, as a snippet; undefined if the names cannot be a template. */
@@ -27,6 +27,7 @@ function toCompletion(proposal: Proposal, state: EditorState): Completion {
 /** The proposals at the cursor: variables in scope, functions, and keywords. */
 export function completionSource(context: CompletionContext): CompletionResult | null {
   const { state, pos } = context;
+  if (tooLarge(state)) return null;
   const found = completionsAt(state.doc.toString(), analysisOf(state), maskedIn(state), pos);
   // nothing is typed yet: only on request, except for the names of elements and attributes, which a `/`, `@`, `<` or a space in a start tag asks for
   const names = !!found && found.items.length > 0 && found.items.every(item => item.kind === 'class' || item.kind === 'property');

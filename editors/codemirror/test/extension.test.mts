@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { Compartment, EditorState, RangeSet } from '@codemirror/state';
 import { CompletionContext, type Completion } from '@codemirror/autocomplete';
 import { HighlightStyle, IndentContext, defaultHighlightStyle, foldable, getIndentation, language, syntaxHighlighting, syntaxTree } from '@codemirror/language';
-import type { EditorView } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { xquery, xqueryLanguage, xqueryOutline } from '../src/index.ts';
 import { completionSource } from '../src/completion.ts';
+import { analysisOf } from '../src/analysis.ts';
 import { closerFor, insideString, PAIRS } from '../src/editing.ts';
 import { highlightDecorations, marksStale } from '../src/highlight.ts';
 import { diagnosticsOf } from '../src/lint.ts';
@@ -185,4 +186,52 @@ test('the definition of a function of the document: its line, and a link that se
   assert.deepEqual(dispatched, [{ selection: { anchor: begin, head: end }, scrollIntoView: true }]);
   assert.equal(definitionIn(view, { module: 'lib.xqm', line: 3 }), undefined);   // another module: not here
   assert.equal(definitionIn(view, undefined), undefined);   // a built-in function has its documentation
+});
+
+test('a document that is longer than the limit is not analyzed, and the one information says so', () => {
+  const limited = (doc: string, maxAnalysisLength = 40) => EditorState.create({ doc, extensions: [xquery({ maxAnalysisLength })] });
+  const short = '$undeclared', long = 'declare variable $v := 1; declare variable $w := 2; $v + $w + $undeclared';
+  // up to the limit, as always
+  assert.deepEqual(diagnosticsOf(limited(short)).map(d => d.source), ['XPST0008']);
+  assert.ok(highlightDecorations(limited(short)).size > 0);
+  // beyond it: one information at the start, no colours, no outline, no completion, no signature
+  const state = limited(long);
+  const found = diagnosticsOf(state);
+  assert.deepEqual(found.map(d => [d.source, d.severity, d.from, d.to]), [['size', 'info', 0, 1]]);
+  assert.match(found[0].message, new RegExp(`${long.length} characters, more than the 40`));
+  assert.equal(highlightDecorations(state).size, 0);
+  assert.deepEqual(xqueryOutline(state), []);
+  assert.equal(completionSource(new CompletionContext(state, 5, true)), null);
+  const call = 'concat(1, ' + ' '.repeat(40);
+  assert.ok(signatureTooltip(EditorState.create({ doc: call, selection: { anchor: call.length }, extensions: [xquery({ maxAnalysisLength: 400 })] })), 'within the limit, the signature help is shown');
+  assert.equal(signatureTooltip(EditorState.create({ doc: call, selection: { anchor: call.length }, extensions: [xquery({ maxAnalysisLength: 40 })] })), null);
+  // an edit that makes it short again is analyzed again, and so is a document where the limit is lifted
+  const shorter = state.update({ changes: { from: 0, to: state.doc.length, insert: short } }).state;
+  assert.deepEqual(diagnosticsOf(shorter).map(d => d.source), ['XPST0008']);
+  assert.deepEqual(diagnosticsOf(limited(long, Infinity)).map(d => d.source), ['XPST0008']);
+  // closers are for text where a string can be told: `:` after `(` in a string that nothing has analyzed would add `:)` to the string
+  const typedColon = (state: EditorState, pos: number): boolean => {   // the input handlers, with a view that only takes note of what is dispatched
+    const dispatched: unknown[] = [];
+    const view = { state, dispatch: (spec: unknown) => dispatched.push(spec) } as unknown as EditorView;
+    for (const handler of state.facet(EditorView.inputHandler)) if (handler(view, pos, pos, ':', () => ({}) as never)) break;
+    return dispatched.length > 0;
+  };
+  const inString = 'let $s := "a(" return 1', outside = 'let $s := 1 return (';
+  assert.equal(typedColon(limited(inString, 400), inString.indexOf('(') + 1), false, 'in a string: no closer');
+  assert.equal(typedColon(limited(outside, 400), outside.length), true, 'outside of a string: the closer of a comment');
+  assert.equal(typedColon(limited(inString, 10), inString.indexOf('(') + 1), false, 'too long to be analyzed: no closer in the string');
+  assert.equal(typedColon(limited(outside, 10), outside.length), false, 'and none elsewhere, as it is not known where the strings are');
+  // the limit can be changed, with and without a change of the text, and the analysis follows
+  const compartment = new Compartment(), configured = (doc: string, maxAnalysisLength: number) => EditorState.create({ doc, extensions: compartment.of(xquery({ maxAnalysisLength })) });
+  const sizes = (s: EditorState) => diagnosticsOf(s).map(d => d.source);
+  const raised = configured(long, 40).update({ effects: compartment.reconfigure(xquery({ maxAnalysisLength: 1000 })) }).state;
+  assert.deepEqual(sizes(raised), ['XPST0008'], 'raised above the length: analyzed');
+  const lowered = configured(long, 1000).update({ effects: compartment.reconfigure(xquery({ maxAnalysisLength: 40 })) }).state;
+  assert.deepEqual(sizes(lowered), ['size'], 'lowered below the length: not analyzed');
+  const both = configured(long, 40).update({ changes: { from: long.length, insert: ' + $z' }, effects: compartment.reconfigure(xquery({ maxAnalysisLength: 1000 })) }).state;
+  assert.deepEqual(sizes(both), ['XPST0008', 'XPST0008'], 'the text and the limit together');
+  const before = configured(short, 40);   // a limit that changes nothing for this document leaves its analysis as it is
+  assert.equal(analysisOf(before.update({ effects: compartment.reconfigure(xquery({ maxAnalysisLength: 30 })) }).state), analysisOf(before));
+  // the default is high enough for what people write
+  assert.deepEqual(diagnosticsOf(EditorState.create({ doc: long, extensions: [xquery()] })).map(d => d.source), ['XPST0008']);
 });

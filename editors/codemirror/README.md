@@ -87,6 +87,8 @@ of them, have the class `cm-xq-occurrence`.
 
 ## Limits
 
+- **Long documents** are not analyzed: the analysis is made again at every change, and takes about 0.4 s for a module of 975,000 characters. Above `maxAnalysisLength` (1,000,000 characters by default; `Infinity` for no limit), the document has no colours, marks or completion, and one information at its start that says so.
+
 - The document is analyzed completely after each change (about 5 ms for a page of code). Very large documents are
   better handled in a worker, which this package does not do.
 - Functions, variables and modules that are declared in other files are not known: the editor sees one document.

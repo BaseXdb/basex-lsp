@@ -52,6 +52,11 @@ return (
 `,
   },
   {
+    // longer than the limit of the language support (1,000,000 characters): it says so, and does no analysis, so that typing stays fast
+    name: 'A very long module (not analyzed)',
+    text: 'xquery version "4.0";\n(: more than the 1,000,000 characters that are analyzed :)\n' + Array.from({ length: 14000 }, (_, i) => `declare function local:f${i}($a as xs:integer) as xs:integer { $a + ${i} };`).join('\n') + '\nlocal:f1(2)\n',
+  },
+  {
     name: 'A grammar ambiguity',
     text: `(: "div" is also an operator, so the grammar cannot tell the name from the operator: shown as a hint, not as an error :)
 element div { attribute class { "x" }, "text" }

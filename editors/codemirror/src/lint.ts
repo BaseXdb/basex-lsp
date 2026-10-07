@@ -1,6 +1,6 @@
 import { linter, type Diagnostic } from '@codemirror/lint';
 import type { EditorState } from '@codemirror/state';
-import { analysisField, analysisOf } from './analysis.ts';
+import { analysisField, analysisLimit, analysisOf, tooLarge } from './analysis.ts';
 
 /**
  * The syntax errors, and where there are none, the static errors that BaseX would report (undeclared variables, unknown functions,
@@ -9,6 +9,13 @@ import { analysisField, analysisOf } from './analysis.ts';
  */
 export function diagnosticsOf(state: EditorState): Diagnostic[] {
   const length = state.doc.length;
+  // a document that is too long is not analyzed: that is said, as nothing at all would be taken for a text without problems
+  if (tooLarge(state)) {
+    return [{
+      from: 0, to: Math.min(length, 1), severity: 'info', source: 'size',
+      message: `The document has ${length} characters, more than the ${state.facet(analysisLimit)} that are analyzed: no colours, marks or completion.`,
+    }];
+  }
   const { errors, problems, warnings } = analysisOf(state);
   const range = (begin: number, end: number) => ({ from: Math.min(begin, length), to: Math.min(Math.max(end, begin + 1), length) });
   return [

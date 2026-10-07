@@ -16,6 +16,7 @@ function start(options: { settings?: object; env?: Record<string, string> } = {}
   const p = spawn(process.execPath, [fileURLToPath(new URL('../out/server.cjs', import.meta.url)), '--stdio'], { env: { ...process.env, HOME: emptyHome, USERPROFILE: emptyHome, ...options.env } });
   const pending = new Map<number, (result: any) => void>();
   const notifications: { method: string; params: any }[] = [];
+  const serverRequests: string[] = [];   // the methods of the requests that the server made of the client
   const waiting: (() => void)[] = [];
   let buf = Buffer.alloc(0);
   p.stdout.on('data', d => {
@@ -28,7 +29,7 @@ function start(options: { settings?: object; env?: Record<string, string> } = {}
       const msg = JSON.parse(buf.subarray(sep + 4, sep + 4 + len).toString());
       buf = buf.subarray(sep + 4 + len);
       if (msg.method === undefined) pending.get(msg.id)?.(msg.result);
-      else if (msg.id !== undefined) send({ id: msg.id, result: msg.method === 'workspace/configuration' ? [options.settings ?? {}] : null });   // a request of the server
+      else if (msg.id !== undefined) { serverRequests.push(msg.method); send({ id: msg.id, result: msg.method === 'workspace/configuration' ? [options.settings ?? {}] : null }); }   // a request of the server
       else { notifications.push(msg); waiting.splice(0).forEach(w => w()); }
     }
   });
@@ -55,7 +56,7 @@ function start(options: { settings?: object; env?: Record<string, string> } = {}
     };
     if (!check()) waiting.push(function retry() { if (!check()) waiting.push(retry); });
   });
-  return { send, request, notification, stop: () => p.kill() };
+  return { send, request, notification, serverRequests, stop: () => p.kill() };
 }
 
 test('initialize advertises semantic tokens; full request returns tokens', async () => {
@@ -170,6 +171,82 @@ test('unused code is reported as a hint, or as the severity that the setting bas
   assert.deepEqual(await unused({ unusedCode: { severity: 'information' } }, 3), [['unused-function', 3, faded], ['context-value', 2, []], ['unused-variable', 3, faded]]);
   assert.deepEqual(await unused({ unusedCode: { severity: 'warning' } }, 2), [['unused-function', 2, faded], ['context-value', 2, []], ['unused-variable', 2, faded]]);
   assert.deepEqual(await unused({ unusedCode: { severity: 'nonsense' } }, 4), [['unused-function', 4, faded], ['context-value', 2, []], ['unused-variable', 4, faded]]);   // not a severity: the default
+});
+
+test('a document that is longer than basex.maxAnalysisLength is not analyzed, and one information says so; the setting is read again', async () => {
+  const settings: { maxAnalysisLength?: number } = { maxAnalysisLength: 30 };
+  const s = start({ settings });
+  const refreshes = () => s.serverRequests.filter(method => method === 'workspace/semanticTokens/refresh').length;
+  const refreshed = async (count: number) => {   // the request follows the diagnostics, which it does not wait for
+    for (let i = 0; i < 100 && refreshes() < count; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(refreshes(), count);
+  };
+  try {
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: { workspace: { configuration: true, semanticTokens: { refreshSupport: true } } } });
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///big.xq', textDocument = { uri };
+    const text = 'let $x := 1 return $undeclared + $x';   // 35 characters
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    const big = await diagnosticsWhere(s, p => p.diagnostics.some((d: any) => d.code === 'size'));
+    assert.deepEqual(big.diagnostics.map((d: any) => [d.code, d.severity, d.range.start.character, d.range.end.character]), [['size', 3, 0, 1]]);
+    assert.match(big.diagnostics[0].message, /35 characters, more than the 30 that are analyzed/);
+    // nothing else is offered: no tokens, no completion, no outline
+    assert.deepEqual((await s.request('textDocument/semanticTokens/full', { textDocument })).data, []);
+    assert.equal(await s.request('textDocument/completion', { textDocument, position: { line: 0, character: 5 } }), null);
+    assert.deepEqual(await s.request('textDocument/documentSymbol', { textDocument }), []);
+    // a larger limit, and 0 for no limit: analyzed again, without a change of the text, and the client is asked to fetch the colours again
+    await refreshed(1);   // the limit of the setting is one that the server has not had: the colours are to be fetched again once it has it
+    const first = 1;
+    settings.maxAnalysisLength = 1000;
+    s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+    const analyzed = await diagnosticsWhere(s, p => p.diagnostics.some((d: any) => d.code === 'XPST0008'));
+    await refreshed(first + 1);
+    assert.deepEqual(analyzed.diagnostics.map((d: any) => d.code), ['XPST0008']);
+    assert.ok((await s.request('textDocument/semanticTokens/full', { textDocument })).data.length > 0);
+    settings.maxAnalysisLength = 0;
+    s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+    await diagnosticsWhere(s, p => p.diagnostics.some((d: any) => d.code === 'XPST0008'));
+    await refreshed(first + 2);
+    // and a smaller one takes it away again
+    settings.maxAnalysisLength = 20;
+    s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+    await diagnosticsWhere(s, p => p.diagnostics.some((d: any) => d.code === 'size'));
+    await refreshed(first + 3);
+    // settings that arrive again with the same limit change no colours
+    s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+    await diagnosticsWhere(s, p => p.diagnostics.some((d: any) => d.code === 'size'));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal(refreshes(), first + 3);
+  } finally {
+    s.stop();
+  }
+});
+
+test('a module that is too long to be analyzed is not read for the names of its imports', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'basex-lsp-'));
+  const settings: { maxAnalysisLength?: number } = { maxAnalysisLength: 200 };
+  const s = start({ settings });
+  try {
+    mkdirSync(join(dir, 'lib'));
+    writeFileSync(join(dir, 'lib', 'm.xqm'), 'module namespace mod = "urn:m";\ndeclare function mod:f() { 1 };\n(: ' + 'padding '.repeat(30) + ' :)\n');   // over 200 characters
+    const uri = pathToFileURL(join(dir, 'main.xq')).href;
+    await s.request('initialize', { processId: null, rootUri: null, capabilities: { workspace: { configuration: true } } });
+    s.send({ method: 'initialized', params: {} });
+    const text = 'import module namespace x = "urn:m" at "lib/m.xqm";\nx:f(), x:nope()';   // under 200 characters
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text } } });
+    // the module is not read: its names cannot be judged, and nothing is said about `x:nope` that might not be true
+    // (the document is validated when it is opened, and again when the settings have arrived)
+    const without = await diagnosticsWhere(s, p => p.diagnostics.length === 0);
+    assert.deepEqual(without.diagnostics, []);
+    settings.maxAnalysisLength = 0;
+    s.send({ method: 'workspace/didChangeConfiguration', params: { settings: {} } });
+    const judged = await diagnosticsWhere(s, p => p.diagnostics.length > 0);
+    assert.deepEqual(judged.diagnostics.map((d: any) => [d.code, d.message]), [['XPST0017', 'Unknown function: x:nope.']]);
+    assert.deepEqual(s.serverRequests.filter(method => method.includes('semanticTokens')), [], 'a client that cannot refresh is not asked to');
+  } finally {
+    s.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('definition and references', async () => {

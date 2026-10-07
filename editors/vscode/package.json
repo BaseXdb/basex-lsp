@@ -79,6 +79,12 @@
           "default": "",
           "markdownDescription": "The repository of BaseX (its option `REPOPATH`), in which modules are looked up when an `import module` has no location hint. If empty, it is taken from the options file `.basex` of the BaseX home directory, or else the nearest folder `repo` next to the file or above it."
         },
+        "basex.maxAnalysisLength": {
+          "type": "number",
+          "default": 1000000,
+          "minimum": 0,
+          "markdownDescription": "The longest document, in characters, that is analyzed: the analysis is made again at every change, and takes about 0.4 s for 975,000 characters. A longer document has no colours, marks or completion, and one information that says so. `0` means no limit."
+        },
         "basex.unusedCode.severity": {
           "type": "string",
           "enum": [

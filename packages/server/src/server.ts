@@ -24,11 +24,13 @@ const legend: SemanticTokensLegend = { tokenTypes: [...tokenTypes], tokenModifie
  */
 let repository: string | undefined = process.env.BASEX_REPOPATH || undefined;
 let configurable = false;   // whether the client can be asked for settings
+let refreshableTokens = false;   // whether the client can be told that the semantic tokens of all documents are to be fetched again
 let markdownSignatures = false;   // whether the client renders the documentation of a signature as Markdown
 let wrapSignatures = true;   // whether a long signature may have one parameter per line: not where the label is shown without line breaks
 
 connection.onInitialize(params => {
   configurable = !!params.capabilities.workspace?.configuration;
+  refreshableTokens = !!params.capabilities.workspace?.semanticTokens?.refreshSupport;
   // without the format, a client takes plain text only
   markdownSignatures = !!params.capabilities.textDocument?.signatureHelp?.signatureInformation?.documentationFormat?.includes(MarkupKind.Markdown);
   // VS Code, and the editors that are based on it or on Monaco, show the label of a signature as plain text
@@ -55,28 +57,42 @@ connection.onInitialize(params => {
 const UNUSED_SEVERITIES = { hint: DiagnosticSeverity.Hint, information: DiagnosticSeverity.Information, warning: DiagnosticSeverity.Warning };
 let unusedSeverity: DiagnosticSeverity = UNUSED_SEVERITIES.hint;
 
+/**
+ * The longest document, in characters, that is analyzed (the setting `basex.maxAnalysisLength`; 0 for no limit): the analysis is made again
+ * at every change, and takes about 0.4 s for 975,000 characters. A longer document has no tokens, marks or completion, and one information.
+ */
+const DEFAULT_MAX_ANALYSIS = 1_000_000;
+let maxAnalysisLength = DEFAULT_MAX_ANALYSIS;
+const tooLarge = (doc: TextDocument) => maxAnalysisLength > 0 && doc.getText().length > maxAnalysisLength;
+
 async function loadSettings() {
   if (!configurable) return;
+  const before = maxAnalysisLength;
   try {
     const settings = await connection.workspace.getConfiguration('basex');
     repository = settings?.repository || process.env.BASEX_REPOPATH || undefined;
+    const max = Number(settings?.maxAnalysisLength ?? DEFAULT_MAX_ANALYSIS);
+    maxAnalysisLength = Number.isFinite(max) && max >= 0 ? max : DEFAULT_MAX_ANALYSIS;
     unusedSeverity = UNUSED_SEVERITIES[settings?.unusedCode?.severity as keyof typeof UNUSED_SEVERITIES] ?? UNUSED_SEVERITIES.hint;
   } catch {
     // keep what there is
   }
   documents.all().forEach(validate);   // which modules are found depends on the repository, and how unused code is marked on the severity
+  // the colours of the open documents depend on the limit: the client has them again, without an edit that makes it ask
+  if (maxAnalysisLength !== before && refreshableTokens) connection.languages.semanticTokens.refresh();
 }
 
 connection.onInitialized(loadSettings);
 connection.onDidChangeConfiguration(loadSettings);
 
 /** The analysis of each open document, for the version it was made for; all features share it. */
-const analyses = new Map<string, { version: number; analysis: Analysis }>();
+const analyses = new Map<string, { version: number; limit: number; analysis: Analysis }>();
+let nothing: Analysis | undefined;   // the analysis of a document that is too long: it has nothing to say
 
 function analysisOf(doc: TextDocument): Analysis {
   let cached = analyses.get(doc.uri);
-  if (cached?.version !== doc.version) {
-    cached = { version: doc.version, analysis: analyze(doc.getText()) };
+  if (cached?.version !== doc.version || cached.limit !== maxAnalysisLength) {   // the limit may have changed
+    cached = { version: doc.version, limit: maxAnalysisLength, analysis: tooLarge(doc) ? (nothing ??= analyze('')) : analyze(doc.getText()) };
     analyses.set(doc.uri, cached);
   }
   return cached.analysis;
@@ -86,24 +102,24 @@ function analysisOf(doc: TextDocument): Analysis {
 interface Module { doc: TextDocument; analysis: Analysis }
 
 /** The modules read from files that are not open, with the state of the file they were made from. */
-const files = new Map<string, { mtimeMs: number; size: number; module: Module }>();
+const files = new Map<string, { mtimeMs: number; size: number; module: Module; skipped: boolean }>();
 
 const pathOf = (uri: string) => { try { return fileURLToPath(uri); } catch { return undefined; } };
 const samePath = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-/** The module of a file: its open document, which may have unsaved changes, or else the file itself. */
+/** The module of a file: its open document, which may have unsaved changes, or else the file itself; none if it is too long to be analyzed, as it would seem to have nothing in it. */
 function loadModule(uri: string): Module | undefined {
   const path = pathOf(uri);
   if (path === undefined) return undefined;
   const open = documents.all().find(d => { const p = pathOf(d.uri); return p !== undefined && samePath(p, path); });
-  if (open) return { doc: open, analysis: analysisOf(open) };
+  if (open) return tooLarge(open) ? undefined : { doc: open, analysis: analysisOf(open) };
   try {
     const stat = statSync(path), cached = files.get(path);
-    if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.module;
-    const doc = TextDocument.create(uri, 'xquery', 0, readModule(path));
-    const module = { doc, analysis: analyze(doc.getText()) };
-    files.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, module });
-    return module;
+    if (cached?.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.skipped === tooLarge(cached.module.doc)) return cached.skipped ? undefined : cached.module;
+    const doc = TextDocument.create(uri, 'xquery', 0, readModule(path)), skipped = tooLarge(doc);
+    const module = { doc, analysis: skipped ? (nothing ??= analyze('')) : analyze(doc.getText()) };
+    files.set(path, { mtimeMs: stat.mtimeMs, size: stat.size, module, skipped });
+    return skipped ? undefined : module;
   } catch {
     return undefined;   // unreadable
   }
@@ -199,6 +215,7 @@ connection.onHover(({ textDocument, position }) => {
 connection.onCompletion(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
+  if (tooLarge(doc)) return null;
   const analysis = analysisOf(doc), offset = doc.offsetAt(position);
   const found = completionsAt(doc.getText(), analysis, maskedOf(analysis, (line, character) => doc.offsetAt({ line, character })), offset);
   if (!found) return null;
@@ -218,6 +235,7 @@ connection.onCompletion(({ textDocument, position }) => {
 connection.onSignatureHelp(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
+  if (tooLarge(doc)) return null;
   const analysis = analysisOf(doc);
   const help = signatureHelpAt(doc.getText(), analysis, doc.offsetAt(position), { wrap: wrapSignatures, imported: importedDeclarationOf(doc, analysis) });
   if (!help) return null;
@@ -277,6 +295,16 @@ connection.onFoldingRanges(({ textDocument }) => {
 
 function validate(document: TextDocument) {
   const analysis = analysisOf(document);
+  if (tooLarge(document)) {   // nothing is analyzed: this is said, as no marks at all would be taken for a text without problems
+    connection.sendDiagnostics({
+      uri: document.uri, version: document.version,
+      diagnostics: [{
+        range: rangeOf(document, 0, Math.min(1, document.getText().length)), severity: DiagnosticSeverity.Information, code: 'size', source: 'xquery',
+        message: `The document has ${document.getText().length} characters, more than the ${maxAnalysisLength} that are analyzed (the setting basex.maxAnalysisLength): no colours, marks or completion.`,
+      }],
+    });
+    return;
+  }
   connection.sendDiagnostics({
     uri: document.uri,
     version: document.version,

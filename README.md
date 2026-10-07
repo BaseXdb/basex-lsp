@@ -77,6 +77,7 @@ build pipeline, has the same analysis in the browser, without a server. See [edi
 | Setting | Meaning |
 | --- | --- |
 | `basex.repository` (VS Code) | The repository of BaseX, in which modules without a location hint are looked up. Eclipse and other clients use the environment variable `BASEX_REPOPATH` instead. Empty by default: see below. |
+| `basex.maxAnalysisLength` (VS Code) | The longest document, in characters, that is analyzed (1,000,000 by default; 0 for no limit): the analysis is made again at every change, and takes about 0.4 s for 975,000 characters. A longer document has no colours, marks or completion, and one information that says so. A module that is imported and too long is not read either, so that its names are not judged. |
 | `basex.unusedCode.severity` (VS Code) | How unused variables, functions, types and namespace prefixes are reported: `hint` (the default: faded out in the editor, not listed in the Problems view), `information` or `warning` (faded out as well, and listed in the Problems view). |
 
 ## Modules and the repository

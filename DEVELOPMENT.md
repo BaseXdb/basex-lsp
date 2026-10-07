@@ -78,7 +78,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 
 | File | Role |
 | --- | --- |
-| `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses |
+| `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses (a document longer than `basex.maxAnalysisLength` gets an empty analysis and one information; such a module is not read for the names of imports; when that setting changes, a client that supports it is asked to fetch the semantic tokens again) |
 | `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
 | `imports.ts` | finds the declaration of a name in the modules of its imports, and the problems that only these modules can tell (`importedProblems`) |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
@@ -145,7 +145,7 @@ the link is shown under Deploy > Environments ("prototype") and in the project i
 
 `editors/codemirror` is the language pack: `xquery()` returns a `LanguageSupport`. The language is an `Language` with a flat
 tree: the syntax comes from the REx parser through the analysis of the core, which one state field (`analysis.ts`) computes
-once per change and all features share. One file per feature:
+once per change and all features share (up to `maxAnalysisLength` characters, 1,000,000 by default: a longer document gets an empty analysis and one information in its place, and the features that need an analysis keep out). One file per feature:
 
 | File | Role |
 | --- | --- |

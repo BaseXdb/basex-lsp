@@ -1,6 +1,6 @@
 import { defaultHighlightStyle, LanguageSupport, syntaxHighlighting, type Language } from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
-import { analysisField } from './analysis.ts';
+import { analysisField, analysisLimit, DEFAULT_LIMIT } from './analysis.ts';
 import { completion, completionSource } from './completion.ts';
 import { closers, indentation } from './editing.ts';
 import { folding } from './fold.ts';
@@ -14,6 +14,12 @@ import { signatureHelp } from './signature.ts';
 
 /** The features of the language support; all are on by default. */
 export interface XQueryConfig {
+  /**
+   * The longest document, in characters, that is analyzed. The analysis is made again at every change, and takes time in proportion
+   * to the length: about 0.4 s for 975,000 characters. A longer document has no colours, no marks and no completion, and one
+   * information that says so. `Infinity` analyzes every document; the default is 1,000,000.
+   */
+  maxAnalysisLength?: number;
   /**
    * Colours the tokens with the default highlight style of CodeMirror, where the editor has no style of its own: a style that the
    * editor adds (or that `basicSetup` brings, as a fallback as well) is used instead. Without a style, there are only the classes `cm-xq-<type>`.
@@ -78,7 +84,7 @@ export const xqueryLanguage: Language = createLanguage();
  * those declared in the document, closers for `(:` and the like.
  */
 export function xquery(config: XQueryConfig = {}): LanguageSupport {
-  const extensions: Extension[] = [highlighting, folding, closers(), indentation];
+  const extensions: Extension[] = [analysisLimit.of(config.maxAnalysisLength ?? DEFAULT_LIMIT), highlighting, folding, closers(), indentation];
   if (config.defaultStyle !== false) extensions.push(syntaxHighlighting(defaultHighlightStyle, { fallback: true }));
   if (config.lint !== false) extensions.push(lint);
   if (config.completion !== false) extensions.push(completion, xqueryLanguage.data.of({ autocomplete: completionSource }));

@@ -2,7 +2,7 @@
 import { indentService, indentUnit } from '@codemirror/language';
 import { Prec, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { analysisOf, offsetAt } from './analysis.ts';
+import { analysisOf, offsetAt, tooLarge } from './analysis.ts';
 
 /** A delimiter that is closed by typing its opener. */
 export interface Pair { open: string; close: string }
@@ -47,7 +47,7 @@ export function closers(pairs: Pair[] = PAIRS, maxScan = 32): Extension {
   return Prec.high(EditorView.inputHandler.of((view, from, to, text) => {
     if (from !== to || !text || /[\r\n]/.test(text)) return false;
     const { doc } = view.state;
-    if (insideString(view.state, from)) return false;
+    if (tooLarge(view.state) || insideString(view.state, from)) return false;   // where nothing is analyzed, it is not known whether this is a string
     const found = closerFor(pairs, doc.sliceString(Math.max(0, from - reach), from), text, doc.sliceString(to, to + reach));
     if (!found) return false;
     const start = from + text.length - found.pair.open.length;
