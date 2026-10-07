@@ -1,7 +1,7 @@
 import type { Classifier } from './classify.ts';
 import { builtinsByKey, builtinsIn } from './functions.ts';
 import { mayBeJavaClass } from './java.ts';
-import { PREDECLARED_URIS } from './navigate.ts';
+import { localName, PREDECLARED_URIS } from './navigate.ts';
 import { isBuiltInType } from './types.ts';
 import type { Analysis, Occurrence, Problem } from './model.ts';
 
@@ -10,7 +10,7 @@ const LOCAL = 'http://www.w3.org/2005/xquery-local-functions';
 const ERR = 'http://www.w3.org/2005/xqt-errors';
 
 /** What the classifier has found out about the module besides the analysis. */
-export type Facts = Pick<Classifier, 'prefixes' | 'elementNamespaces' | 'schemas' | 'annotations' | 'elementDefaults' | 'library'>;
+export type Facts = Pick<Classifier, 'prefixes' | 'schemas' | 'annotations' | 'library'>;
 
 /** The text of the allowed arities, as BaseX words it: `1`, `1 or 2`, `1-3`, `at least 2`; a negative arity is a minimum. */
 export function arityText(arities: number[]): string {
@@ -58,29 +58,15 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   const importedUris = new Set(imports.map(i => i.namespace.text).filter(uri => !PREDECLARED_URIS.has(uri)));
 
   // XPST0081: a prefix that is not bound, neither by the prolog nor by an enclosing direct element
-  const unbound = facts.prefixes.filter(p => !names.bound(p.prefix)
-    && !facts.elementNamespaces.some(n => n.prefix === p.prefix && n.begin <= p.begin && p.end <= n.end));
+  const unbound = facts.prefixes.filter(p => !names.bound(p.prefix, p));
   for (const { begin, end, prefix } of unbound) problems.push({ begin, end, code: 'XPST0081', message: `Namespace prefix not declared: ${prefix}.` });
   const hasUnbound = (o: Occurrence) => unbound.some(u => o.begin <= u.begin && u.end <= o.end);   // reported already: no more errors for the name
-  // the innermost enclosing direct element that binds the prefix of a name; it wins over the prolog
-  const binding = (o: Occurrence) => o.name.startsWith('Q{') ? undefined : facts.elementNamespaces
-    .filter(n => n.begin <= o.begin && o.end <= n.end && o.name.startsWith(`${n.prefix}:`)).sort((a, b) => b.begin - a.begin)[0];
-  // a type name that the default namespace of an enclosing element gives a namespace: not known here
-  const defaulted = (o: Occurrence) => o.kind === 'type' && !o.name.includes(':') && !o.name.startsWith('Q{')
-    && facts.elementDefaults.some(n => n.begin <= o.begin && o.end <= n.end);
-  /** The namespace and the identity of a name, where the element that binds its prefix is taken into account. */
-  const namespace = (o: Occurrence) => { const b = binding(o); return b ? b.uri : names.namespace(o); };
-  const key = (o: Occurrence) => {
-    const b = binding(o);
-    return b ? `${o.kind} ${b.uri ? `{${b.uri}}` : ''}${o.name.slice(o.name.indexOf(':') + 1)}` : names.key(o);
-  };
-  const unjudged = (o: Occurrence) => { const b = binding(o); return (b && b.uri === undefined) || defaulted(o); };   // a dynamic URI: not known
+  const unjudged = (o: Occurrence) => names.unknown(o);   // an element declares a namespace with a computed value: it is not known
 
   // XPST0008: a variable that is not declared in any scope that contains its use
   for (const o of occurrences) {
     if (o.kind !== 'variable' || o.declaration || o.target >= 0 || hasUnbound(o) || unjudged(o)) continue;
-    const uri = namespace(o);
-    if (binding(o) && occurrences.some(d => d.kind === 'variable' && d.declaration && names.key(d) === key(o))) continue;
+    const uri = names.namespace(o);
     if (uri !== undefined && (importedUris.has(uri) || uri === ERR)) continue;   // another module, or `$err:code` in a catch clause
     problems.push(undeclaredVariable(o));
   }
@@ -90,10 +76,10 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   const types = new Set(occurrences.filter(o => o.kind === 'type' && o.declaration).map(o => names.key(o).slice('type '.length)));
   for (const o of occurrences) {
     if (o.kind !== 'function' || o.declaration || hasUnbound(o) || unjudged(o)) continue;
-    const uri = namespace(o);
+    const uri = names.namespace(o);
     if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri) || (PREDECLARED_URIS.has(uri) && uri !== LOCAL && builtinsIn(uri).length === 0))) continue;
     // an unprefixed name is looked up in no namespace first, and then in `fn`
-    const keys = [key(o)];
+    const keys = [names.key(o)];
     if (names.fallsBackToFn(o)) keys.push(`function {${FN}}${o.name}`);
     const arity = o.arity ?? 0;
     const own = keys.map(k => declared.filter(d => names.key(d) === k));
@@ -114,9 +100,9 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   for (const o of occurrences) {
     if (o.kind !== 'type' || o.declaration || hasUnbound(o) || unjudged(o) || facts.schemas) continue;
     if (facts.annotations.some(a => a.begin <= o.begin && o.end <= a.end)) continue;   // a type annotation: another error in BaseX, and a schema type that it cannot know
-    const uri = namespace(o);
+    const uri = names.namespace(o);
     if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri))) continue;   // as for functions
-    if (declaredTypes.has(key(o)) || (uri !== undefined && isBuiltInType(uri, o.name.slice(o.name.lastIndexOf(':') + 1).replace(/^.*}/, '')))) continue;
+    if (declaredTypes.has(names.key(o)) || (uri !== undefined && isBuiltInType(uri, localName(o.name)))) continue;
     problems.push(unknownType(o));
   }
 

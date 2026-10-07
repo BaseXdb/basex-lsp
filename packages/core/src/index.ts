@@ -15,6 +15,7 @@ export type { Call } from './calls.ts';
 export { completionsAt } from './completion.ts';
 export { renameAt, renameTarget } from './rename.ts';
 export { matchingTagsAt } from './tags.ts';
+export { uriToPath } from './uri.ts';
 export type { Completion, Completions } from './completion.ts';
 
 export { hoverAt, signatureHelpAt } from './help.ts';

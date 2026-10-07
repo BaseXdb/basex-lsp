@@ -1,5 +1,5 @@
 import { NAMESPACES } from './builtins.ts';
-import type { Declaration, Names, Occurrence } from './model.ts';
+import type { Declaration, ElementBinding, Names, Occurrence } from './model.ts';
 
 const FN = 'http://www.w3.org/2005/xpath-functions';
 const XS = 'http://www.w3.org/2001/XMLSchema';
@@ -20,27 +20,72 @@ const PREDEFINED: [string, string][] = [
 /** The namespace URIs that BaseX binds to prefixes without a declaration. */
 export const PREDECLARED_URIS: ReadonlySet<string> = new Set(PREDEFINED.map(([, uri]) => uri));
 
+/** The local part of a name as written: `f` for `f`, `p:f` and `Q{uri}f`. */
+export const localName = (name: string): string => name.startsWith('Q{') ? name.slice(name.indexOf('}') + 1) : name.slice(name.indexOf(':') + 1);
+
+/** The prefix of a name as written, if it has one: not `f`, and not `Q{uri}f`. */
+export const prefixOf = (name: string): string | undefined => {
+  const colon = name.indexOf(':');
+  return colon > 0 && !name.startsWith('Q{') ? name.slice(0, colon) : undefined;
+};
+
+/** The identity of a name, as `Names.key` has it: its kind, namespace URI (if it has one) and local name. */
+export const keyOf = (kind: string, uri: string | undefined, local: string): string => `${kind} ${uri ? `{${uri}}` : ''}${local}`;
+
 /**
  * Expands names with the prefixes declared in the module, and `defaults`, the default namespaces for unprefixed function
  * names, and for type names. An absent default function namespace means no namespace for declarations; calls would then
- * fall back to `fn`, which the module cannot declare. An unknown prefix stays part of the name.
+ * fall back to `fn`, which the module cannot declare. An unknown prefix stays part of the name. `elements` are the namespaces
+ * that direct elements declare: for a name inside of such an element, they win over the prolog (the default one, with the empty
+ * prefix, for type names).
  */
-export function namesOf(declared: Declaration[], defaults: { function?: string; element?: string }): Names {
+export function namesOf(declared: Declaration[], defaults: { function?: string; element?: string }, elements: ElementBinding[] = []): Names {
   const namespaces = new Map(PREDEFINED);
   for (const d of declared) if (d.detail !== undefined && (d.kind === 'namespace' || d.kind === 'module')) namespaces.set(d.name, d.detail);
-  const expand = (o: Occurrence): { uri?: string; name: string } => {
-    const { name } = o, colon = name.indexOf(':');
+  // the declarations of each prefix by position, with the one around each: elements nest, so the innermost around an extent is found
+  // from the last one that begins before it, outwards
+  const declaring = new Map<string, { list: ElementBinding[]; around: number[] }>();
+  for (const b of [...elements].sort((x, y) => x.begin - y.begin || y.end - x.end)) {
+    let group = declaring.get(b.prefix);
+    if (!group) declaring.set(b.prefix, group = { list: [], around: [] });
+    const open: number[] = [];   // the indices of the declarations that contain this one, innermost last
+    for (let i = group.list.length - 1; i >= 0; i = group.around[i]) if (group.list[i].end >= b.end) { open.push(i); break; }
+    group.around.push(open.length ? open[0] : -1);
+    group.list.push(b);
+  }
+  /** The innermost direct element around an extent that declares the prefix (the empty one: the default namespace). */
+  const bindingOf = (prefix: string, at: { begin: number; end: number }): ElementBinding | undefined => {
+    const group = declaring.get(prefix);
+    if (!group) return undefined;
+    let lo = 0, hi = group.list.length - 1, i = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (group.list[mid].begin <= at.begin) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+    for (; i >= 0; i = group.around[i]) if (at.end <= group.list[i].end) return group.list[i];
+    return undefined;
+  };
+  const expand = (o: Occurrence): { uri?: string; name: string; computed?: boolean } => {
+    const { name } = o, prefix = prefixOf(name);
     if (name.startsWith('Q{')) { const end = name.indexOf('}'); return { uri: name.slice(2, end), name: name.slice(end + 1) }; }
-    if (colon >= 0) { const uri = namespaces.get(name.slice(0, colon)); return uri === undefined ? { name } : { uri, name: name.slice(colon + 1) }; }
+    if (prefix !== undefined) {
+      const b = bindingOf(prefix, o);
+      if (b) return b.computed ? { name: localName(name), computed: true } : { uri: b.uri, name: localName(name) };
+      const uri = namespaces.get(prefix);
+      return uri === undefined ? { name } : { uri, name: localName(name) };
+    }
+    if (o.kind === 'type') {   // the default namespace of an element is that of the type names inside of it
+      const b = bindingOf('', o);
+      if (b) return b.computed ? { name, computed: true } : { uri: b.uri, name };
+    }
     // a type without a prefix is in the default element namespace, and in that of XML Schema if that is `##any`
     const element = defaults.element === '##any' ? XS : defaults.element;
     return { uri: o.kind === 'function' ? defaults.function : o.kind === 'type' ? element : undefined, name };   // absent: none
   };
   return {
-    bound: prefix => prefix === 'xmlns' || namespaces.has(prefix),
+    bound: (prefix, at) => prefix === 'xmlns' || namespaces.has(prefix) || (at !== undefined && bindingOf(prefix, at) !== undefined),
+    elementBound: (prefix, at) => bindingOf(prefix, at) !== undefined,
     namespace: o => expand(o).uri || undefined,
+    unknown: o => !!expand(o).computed,
     fallsBackToFn: o => o.kind === 'function' && !o.name.startsWith('Q{') && !o.name.includes(':') && defaults.function === undefined,
-    key: o => { const { uri, name } = expand(o); return `${o.kind} ${uri ? `{${uri}}` : ''}${name}`; },
+    key: o => { const { uri, name, computed } = expand(o); return computed ? `${o.kind} ?${name}` : keyOf(o.kind, uri, name); },   // no name can start with `?`: that of an unknown namespace is no declaration's
   };
 }
 
@@ -62,18 +107,23 @@ export function resolve(occurrences: Occurrence[], names: Names, hasBuiltin: (lo
     if (known) known.push(i); else byName.set(key, [i]);
   });
 
+  // the variables of a name, swept in the order of the uses: the declarations that are visible at the current use, the innermost last
+  const sweeps = new Map<string, { pending: number[]; next: number; visible: number[] }>();
   for (const use of occurrences) {
-    if (use.declaration) continue;
-    const candidates = byName.get(names.key(use));
+    if (use.declaration || names.unknown(use)) continue;   // an unknown namespace is that of no declaration
+    const key = names.key(use), candidates = byName.get(key);
     if (!candidates) continue;
     switch (use.kind) {
-      case 'variable': {   // the innermost scope wins, i.e. the one that started last
-        let best = -1;
-        for (const i of candidates) {
-          const d = occurrences[i];
-          if (d.scopeBegin <= use.begin && use.begin < d.scopeEnd && (best < 0 || d.scopeBegin >= occurrences[best].scopeBegin)) best = i;
+      case 'variable': {   // the innermost scope wins, i.e. the one that started last (of those that started together, the last declared)
+        let sweep = sweeps.get(key);
+        if (!sweep) {   // scopes of a name nest or are apart: a global one is visible from the start, even where it is declared later
+          const begin = (i: number) => occurrences[i].scopeBegin;
+          sweeps.set(key, sweep = { pending: [...candidates].sort((a, b) => (begin(a) < begin(b) ? -1 : begin(a) > begin(b) ? 1 : 0) || a - b), next: 0, visible: [] });
         }
-        use.target = best;
+        const { pending, visible } = sweep;
+        while (sweep.next < pending.length && occurrences[pending[sweep.next]].scopeBegin <= use.begin) visible.push(pending[sweep.next++]);
+        while (visible.length && occurrences[visible[visible.length - 1]].scopeEnd <= use.begin) visible.pop();   // ended: and for good, as uses follow in order
+        use.target = visible.length ? visible[visible.length - 1] : -1;
         break;
       }
       case 'function': {

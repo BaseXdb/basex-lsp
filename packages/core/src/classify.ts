@@ -1,5 +1,5 @@
 import { XQuery } from './parser/XQuery.ts';
-import type { Declaration, DeclarationKind, Fold, Hint, Import, Literal, Occurrence, TagPair, TokenType } from './model.ts';
+import type { Declaration, DeclarationKind, ElementBinding, Fold, Hint, Import, Literal, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
 export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean; content?: boolean }
@@ -151,14 +151,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly imports: Import[] = [];
   /** The prefixes of the qualified names, with their extents: all of them have to be bound. */
   readonly prefixes: { begin: number; end: number; prefix: string }[] = [];
-  /** The namespaces that direct element constructors declare (`xmlns:p`), and the extent of the element in which they are bound. */
-  readonly elementNamespaces: { prefix: string; uri?: string; begin: number; end: number }[] = [];
+  /** The namespaces that direct element constructors declare (`xmlns:p`, `xmlns`), with the extent of the element in which they are bound. */
+  readonly bindings: ElementBinding[] = [];
   /** The extents in which a type name is a type annotation (of an element or attribute test, or of `validate type`), not a type of a sequence type. */
   readonly annotations: { begin: number; end: number }[] = [];
   /** Whether the module imports a schema: its types have constructor functions that are not known here. */
   schemas = false;
-  /** The extents of direct elements that declare a default namespace (`xmlns="..."`): the type names in them have no prefix to tell it. */
-  readonly elementDefaults: { begin: number; end: number }[] = [];
   /** The extents of the bodies of declared functions and of inline functions with a signature: there is no focus in them. */
   readonly bodies: { begin: number; end: number }[] = [];
   /** The extents in which the focus is set, by a predicate, a step of a path, the right side of `!`, `->` and `update`, or a focus function. */
@@ -354,23 +352,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         }
         break;
       case 'DirElemConstructor': {
-        // only the start tag declares namespaces of this element: the content has its own elements
-        for (let c = 0; c < count; c++) {
-          const e = child(c);
-          if (e.first === e.last && [">", "/>"].includes(this.text(e.first, e.first))) break;
-          for (let i = e.first; i <= e.last; i++) {
-            const t = tokens[i], text = this.input.slice(t.begin, t.end);
-            if (!t.qualified || (text !== 'xmlns' && !text.startsWith('xmlns:'))) continue;
-            if (text === 'xmlns') { this.elementDefaults.push({ begin, end }); continue; }
-            // [xmlns:p, =, quote, content*, quote]: the content may be split into tokens, and an enclosed expression in it gives no fixed URI
-            const quote = this.text(i + 2, i + 2);
-            let close = i + 3;
-            while (close < tokens.length && this.text(close, close) !== quote) close++;
-            const value = close > i + 3 ? this.input.slice(tokens[i + 3].begin, tokens[close - 1].end) : '';
-            const uri = (quote === String.fromCharCode(34) || quote === String.fromCharCode(39)) && close < tokens.length && !/[{}&]/.test(value) ? value : undefined;
-            this.elementNamespaces.push({ prefix: text.slice(6), uri, begin, end });
-          }
-        }
+        this.declareNamespaces(child(0).first, child(count - 1).last, begin, end);
         let closing = -1;
         for (let c = 0; c < count; c++) {
           const e = child(c);
@@ -389,6 +371,32 @@ export class Classifier implements XQuery.BottomUpEventHandler {
           if (e.first === e.last && DELIMITERS.has(this.text(e.first, e.first))) tokens[e.first].type = 'macro';
         }
         break;
+    }
+  }
+
+  /**
+   * The namespaces that the start tag of a direct element declares, in the tokens `first..last` of the element that spans
+   * `begin..end`: its `xmlns` and `xmlns:p` attributes. The names of attributes are at the top level of the tag: what is
+   * within braces is an expression of an attribute value, and its elements declare for themselves.
+   */
+  private declareNamespaces(first: number, last: number, begin: number, end: number): void {
+    const tokens = this.tokens, isOperator = (i: number, word: string) => !tokens[i].content && this.text(i, i) === word;   // not the character of a text
+    let depth = 0;
+    for (let i = first; i <= last; i++) {
+      const t = tokens[i], text = this.input.slice(t.begin, t.end);
+      if (isOperator(i, '{')) depth++;
+      else if (isOperator(i, '}')) depth--;
+      else if (depth === 0 && (isOperator(i, '>') || isOperator(i, '/>'))) return;   // the start tag ends: the content has its own elements
+      else if (depth === 0 && t.qualified && (text === 'xmlns' || text.startsWith('xmlns:'))) {
+        // [xmlns:p, =, quote, content*, quote]: the content may be split into tokens, and an enclosed expression in it is no literal
+        const quote = this.text(i + 2, i + 2);
+        if (quote !== String.fromCharCode(34) && quote !== String.fromCharCode(39)) continue;
+        let close = i + 3, computed = false;
+        while (close <= last && this.text(close, close) !== quote) { if (isOperator(close, '{')) computed = true; close++; }
+        if (close > last) continue;
+        const value = close > i + 3 ? this.input.slice(tokens[i + 3].begin, tokens[close - 1].end) : '';
+        this.bindings.push({ prefix: text.slice(6), uri: computed ? '' : decodeReferences(value), computed, begin, end });
+      }
     }
   }
 

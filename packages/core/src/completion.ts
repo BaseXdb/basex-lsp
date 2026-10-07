@@ -1,6 +1,7 @@
 import { XQuery } from './parser/XQuery.ts';
 import { NAMESPACES } from './builtins.ts';
 import { builtinsIn, declaredSignature, documentationOf, signatureOf } from './functions.ts';
+import { localName } from './navigate.ts';
 import type { Analysis, Declaration, Occurrence } from './model.ts';
 
 /** A proposal: what to show, and the text that replaces the word at the offset. */
@@ -61,8 +62,6 @@ function probeStart(text: string, declarations: Declaration[], offset: number): 
 const NAME = '[\\p{L}_][\\p{L}\\p{N}_.\\-]*';
 const WORD = new RegExp(`(\\$?)(${NAME})?(:(${NAME})?)?$`, 'u');
 
-/** The name part of a name as written: `local` for `prefix:local`. */
-const localOf = (name: string) => name.startsWith('Q{') ? name.slice(name.indexOf('}') + 1) : name.slice(name.lastIndexOf(':') + 1);
 
 /** The name of a parameter in its text, without the `$`: a prefixed or URI-qualified name is kept whole. */
 const PARAMETER = new RegExp(`^\\$((?:Q\\{[^}]*\\})?${NAME}(?::${NAME})?)`, 'u');
@@ -100,8 +99,9 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   }
 
   const functionDeclarations = declarations.filter(d => d.kind === 'function');
+  const occurrenceOf = new Map(occurrences.filter(o => o.declaration && o.kind === 'function').map(o => [o.begin, o]));   // by the position of the name
   const parametersOf = (d: Declaration) => {   // the names of the required parameters
-    const o = occurrences.find(o => o.declaration && o.kind === 'function' && o.begin === d.nameBegin);
+    const o = occurrenceOf.get(d.nameBegin);
     return (d.parameters ?? []).slice(0, o?.required ?? 0).map(([b, e]) => PARAMETER.exec(d.detail!.slice(b, e))?.[1] ?? 'arg');
   };
   const declared = (label: string, d: Declaration) => items.push({
@@ -112,17 +112,17 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
     label, kind: 'function', signature: signatureOf({ ...b, name: label }).label, documentation: documentationOf(b),
     insert: label, parameters: b.params.slice(0, b.required).map(p => p[0]), sort,
   });
-  const use = (name: string): Occurrence => ({ kind: 'function', name, begin: 0, end: 0, declaration: false, target: -1, scopeBegin: 0, scopeEnd: Infinity });
+  const use = (name: string): Occurrence => ({ kind: 'function', name, begin: offset, end: offset, declaration: false, target: -1, scopeBegin: 0, scopeEnd: Infinity });
 
   if (colon) {   // a prefix: the functions of its namespace
     if (!nameAllowed) return undefined;
     const uri = names.namespace(use(`${first}:x`)) ?? NAMESPACES[first!];   // BaseX binds the prefixes of its modules
     if (uri === undefined) return undefined;
     for (const d of functionDeclarations) {
-      const o = occurrences.find(o => o.declaration && o.kind === 'function' && o.begin === d.nameBegin);
-      if (o && names.namespace(o) === uri) declared(`${first}:${localOf(d.name)}`, d);
+      const o = occurrenceOf.get(d.nameBegin);
+      if (o && names.namespace(o) === uri) declared(`${first}:${localName(d.name)}`, d);
     }
-    for (const b of builtinsIn(uri)) builtin(`${first}:${localOf(b.name)}`, b, '2');
+    for (const b of builtinsIn(uri)) builtin(`${first}:${localName(b.name)}`, b, '2');
     return { begin, items: items.filter(i => i.label.toLowerCase().includes(`${first}:${local ?? ''}`.toLowerCase())) };
   }
 
@@ -131,7 +131,7 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   const unprefixed = names.fallsBackToFn(use('x')) ? NAMESPACES.fn : names.namespace(use('x'));   // where unprefixed calls go
   for (const [prefix, uri] of nameAllowed ? Object.entries(NAMESPACES) : []) {
     for (const b of builtinsIn(uri)) {
-      if (uri === unprefixed) builtin(localOf(b.name), b, '2');
+      if (uri === unprefixed) builtin(localName(b.name), b, '2');
       else if (prefix !== 'fn') builtin(b.name, b, '3');
     }
   }

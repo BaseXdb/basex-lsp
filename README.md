@@ -47,8 +47,12 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
   and so do the other arities of a function. For a type, the calls of its constructor function change too, and the rename can start at such a call.
   A new name is refused if it is no NCName, if it is taken (also by the constructor function of a type, or by a type for a function),
   if a variable would capture another one or be captured, if a call that is not renamed (such as one of a built-in function of that name) would
-  reach the renamed function, and in a file with syntax errors. A type and a function may share a name if the function takes more than one argument. Namespace prefixes cannot be renamed, and names whose prefix a direct
-  element declares itself (`<a xmlns:p="...">`) are not followed. In a library module, other files that use a public name are not changed.
+  reach the renamed function, and in a file with syntax errors. A type and a function may share a name if the function takes more than one argument. Namespace prefixes cannot be renamed. In a library module, other files that use a public name are not changed. A rename is refused
+  where a direct element declares a namespace with a computed value (`xmlns:p="{ ... }"`), as a name in it might be a use of the name.
+- **Namespaces of direct elements** count where they apply: `xmlns:p="uri"` and `xmlns="uri"` (for type names) in a direct element bind the
+  names in it (its attributes and content), the innermost one first, so that go to definition, references, rename and the static errors
+  and warnings follow the namespace URI and not the prefix text. Declarations of elements inside of attribute values belong to those
+  elements. A value that is no literal makes the namespace of the names in it unknown: they are not judged.
 - **Module imports**: `import module ... at "file.xqm"` is a link, and a module that cannot be found is reported
   (`XQST0059`). See [Modules and the repository](#modules-and-the-repository).
 

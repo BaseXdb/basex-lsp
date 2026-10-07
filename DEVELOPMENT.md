@@ -59,13 +59,15 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `analysis.ts` | text → `Analysis`: runs the parser, restarts it after errors, adds comments, folds and error messages |
 | `classify.ts` | the parser events → token roles, declarations of the prolog, occurrences and scopes of names, imports |
 | `model.ts` | the data types of an analysis (tokens, errors, declarations, occurrences, imports, ...) |
-| `navigate.ts` | name expansion, and resolving uses of variables, functions and types to their declarations in a module |
+| `navigate.ts` | name expansion (with the namespaces that direct elements declare for their content), and resolving uses of variables, functions and types to their declarations in a module |
 | `functions.ts` | finds the built-in function of a call (by namespace and arity), and formats signatures |
 | `completion.ts` | the proposals at an offset: variables in scope, functions, keywords; works on the text before the offset. What is proposed is limited to the token set of the lexical error that the parser raises at a SUB character appended to the text before the offset (`expectedTokens`); only the declaration that contains the offset, or what follows the last one, is parsed, and nothing for more than 64,000 characters of it |
 | `types.ts` | the names of the built-in types, for `XPST0051` |
 | `problems.ts` | the static errors that BaseX would raise (`XPST0008`, `XPST0017`, `XPST0051`, `XPST0081`, `XQST0034`), found from the analysis and the facts of the classifier |
 | `warnings.ts` | the warnings for what is valid but may fail or is probably not meant: the context value in a function body, unused declarations (a list of checks: add one there), found from the text and the facts of the classifier |
 | `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
+| `uri.ts` | the path that BaseX makes of a namespace URI (`uriToPath`): the module file in a repository, and the name of a Java class; `uri2path.json` in its tests is produced by `U2P.java` from the BaseX algorithm |
+| `java.ts` | whether BaseX could take a namespace for a Java class (`mayBeJavaClass`), from that path |
 | `tags.ts` | the names in the two tags of the direct element at an offset, for the marks of matching tags |
 | `rename.ts` | what a rename changes: the declaration and the uses of a variable, function or type (and the constructor calls of a type), and the reasons to refuse |
 | `calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
@@ -80,9 +82,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
 | `imports.ts` | finds the declaration of a name in the modules of its imports, and the problems that only these modules can tell (`importedProblems`) |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
-| `repository.ts` | the repositories of BaseX, its rule for the file of a namespace, and the modules BaseX provides |
-
-`uri2path.json` in its tests is produced by `U2P.java` from the BaseX algorithm.
+| `repository.ts` | the repositories of BaseX, the file of a namespace in them (by `uriToPath` of the core), and the modules BaseX provides |
 
 ## Requirements
 
@@ -178,7 +178,7 @@ resolution and the tests that start the built server and talk LSP to it (`packag
 TextMate grammar run by the real TextMate engine, `editors/vscode`), and in `test/` those that relate packages to each
 other: the import rules above, the versions, and that the file extensions of the editors equal the suffixes of BaseX. The
 tests do not depend on the machine: they use temporary folders, and a temporary user home, so that a real `~/basex` is
-not seen. To regenerate `uri2path.json`: `java packages/server/test/U2P.java > packages/server/test/uri2path.json`.
+not seen. To regenerate `uri2path.json`: `java packages/core/test/U2P.java > packages/core/test/uri2path.json`.
 
 ## Licensing
 

@@ -201,7 +201,7 @@ export function analyze(text: string): Analysis {
   comments(prev, text.length);
   flush();
   occurrences.sort((a, b) => a.begin - b.begin);
-  const names = namesOf(declarations, classifier.defaults);
+  const names = namesOf(declarations, classifier.defaults, classifier.bindings);
   resolve(occurrences, names, hasFnFunction);
   return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }

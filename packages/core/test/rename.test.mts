@@ -98,3 +98,20 @@ test('only what the module declares can be renamed', () => {
   assert.equal(prefixed.slice(call.begin, call.end), 'calc');   // without the prefix
   assert.equal(renameTarget(analyze('abs(1)'), 1), undefined);
 });
+
+test('names that an element writes with a prefix of its own are renamed with the others', () => {
+  const prolog = 'declare namespace q = "urn:p"; declare function q:f() { 1 }; ';
+  const element = '<a xmlns:p="urn:p">{ p:f() }</a>';
+  assert.equal(rename(prolog + 'q:|f(), ' + element, 'g'), prolog.replace('q:f', 'q:g') + 'q:g(), ' + element.replace('p:f', 'p:g'));
+  assert.equal(rename(prolog + 'q:f(), <a xmlns:p="urn:p">{ p:|f() }</a>', 'g'), prolog.replace('q:f', 'q:g') + 'q:g(), ' + element.replace('p:f', 'p:g'));   // from the use in the element
+  // another URI for the prefix of the element: not a use
+  assert.equal(rename(prolog + 'q:|f(), <a xmlns:p="urn:other">{ p:f() }</a>', 'g'), prolog.replace('q:f', 'q:g') + 'q:g(), <a xmlns:p="urn:other">{ p:f() }</a>');
+  // a computed declaration: a name in it may be a use, which cannot be told
+  assert.match(rename(prolog + 'q:|f(), <a xmlns:p="{ 1 }">{ p:f() }</a>', 'g')!, /^error: A name in an element that declares a namespace with a computed value/);
+});
+
+test('a type is not renamed where a call of a computed namespace may be its constructor', () => {
+  const type = 'declare namespace q = "urn:p"; declare type q:t as xs:integer; ';
+  assert.match(rename(type + '1 instance of q:|t, <a xmlns:p="{ 1 }">{ p:t(1) }</a>', 'u')!, /^error: A name in an element that declares a namespace with a computed value/);
+  assert.equal(rename(type + '1 instance of q:|t, <a xmlns:p="{ 1 }">{ p:s(1) }</a>', 'u')!.includes('error'), false);   // another name
+});

@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { uriToPath } from '@basex/core';
 
 /**
  * The suffixes of XQuery files, as BaseX defines them (`IO.XQSUFFIXES`): it looks for modules with these in its repository,
@@ -27,32 +28,6 @@ const BUILT_IN = new Set([
 /** Whether BaseX needs no module file for a namespace: it is a built-in module, or a Java class (`java:`). */
 export function isProvided(namespace: string): boolean {
   return BUILT_IN.has(namespace) || namespace.startsWith('java:');
-}
-
-/**
- * The relative path of the module file of a namespace in a repository, without suffix, by the rule of BaseX
- * (`Strings.uri2path`): the host name is reversed, so that `http://basex.org/modules/m` becomes `org/basex/modules/m`.
- */
-export function uriToPath(uri: string): string {
-  let path = uri;
-  // as java.net.URI, which rejects illegal characters and bad escapes, and decodes what it returns
-  if (!/[\s"<>\\^`{|}]|%(?![0-9A-Fa-f]{2})/.test(uri)) {
-    // escaped bytes are UTF-8, and what is not valid becomes the replacement character
-    const decode = (s: string) => s.replace(/(?:%[0-9A-Fa-f]{2})+/g, run => new TextDecoder().decode(Uint8Array.from(run.slice(1).split('%'), h => parseInt(h, 16))));
-    const [, scheme, authority, rest] = /^(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?:\/\/([^/?#]*))?([^?#]*)/.exec(uri)!;
-    const opaque = scheme && authority === undefined && !rest.startsWith('/') ? uri.slice(scheme.length + 1).split('#')[0] : undefined;
-    if (opaque === '') {
-      path = uri;   // an opaque URI needs something behind the scheme: not a valid URI
-    } else if (opaque !== undefined) {   // the part behind the scheme, up to a fragment
-      path = scheme + '/' + decode(opaque).replaceAll(':', '/');
-    } else {
-      path = authority ? decode(authority).split('.').reverse().map(c => '/' + c).join('') : '';
-      path += rest === '' ? '/' : decode(rest).replaceAll('.', '/');
-    }
-  }
-  path = path.replace(/[^\w./]+/g, '-').replace(/\/\/+/g, '/');   // special characters become dashes
-  if (path.endsWith('/')) path += 'index';
-  return path.startsWith('/') ? path.slice(1) : path;
 }
 
 /**

@@ -117,3 +117,8 @@ test('unused things are hints that editors may fade out, the context value is a 
 test('a syntax error is all there is to report', () => {
   assert.deepEqual(analyze('declare function local:f() { . } +').warnings, []);
 });
+
+test('a computed namespace declaration of an element: its names may use any declaration of the local name', () => {
+  assert.deepEqual(warnings('declare namespace a = "urn:1"; declare function a:f() { 1 }; <e xmlns:p="{ 1 }">{ p:f() }</e>', 'unused-function'), []);
+  assert.deepEqual(warnings('declare namespace a = "urn:1"; declare function a:f() { 1 }; <e xmlns:p="{ 1 }">{ p:g() }</e>', 'unused-function'), ['unused-function Unused function: a:f#0. [a:f]']);
+});

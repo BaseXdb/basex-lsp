@@ -1,10 +1,11 @@
 import { BUILTINS, DOC_BASE_URL, NAMESPACES, type Builtin } from './builtins.ts';
 import type { Declaration, Names, Occurrence } from './model.ts';
+import { keyOf, localName, prefixOf } from './navigate.ts';
 
 /** The built-in functions by namespace URI and local name, in the notation of `Names.key`. */
 const byKey = new Map<string, Builtin[]>();
 for (const b of BUILTINS) {
-  const colon = b.name.indexOf(':'), key = `function {${NAMESPACES[b.name.slice(0, colon)]}}${b.name.slice(colon + 1)}`;
+  const key = keyOf('function', NAMESPACES[prefixOf(b.name)!], localName(b.name));
   const known = byKey.get(key);
   if (known) known.push(b); else byKey.set(key, [b]);
 }
@@ -20,12 +21,12 @@ export const hasFnFunction = (local: string): boolean => byKey.has(`function {${
  * BaseX binds the prefixes of its modules without a declaration, so these are tried for an unknown prefix.
  */
 export function builtinFor(call: Occurrence, names: Names): Builtin | undefined {
-  if (call.kind !== 'function' || call.name.startsWith('Q{') && names.namespace(call) === undefined) return undefined;
+  if (call.kind !== 'function' || names.unknown(call) || call.name.startsWith('Q{') && names.namespace(call) === undefined) return undefined;
   let key = names.key(call);
   if (names.namespace(call) === undefined) {
-    const colon = call.name.indexOf(':'), uri = colon < 0 ? (names.fallsBackToFn(call) ? NAMESPACES.fn : undefined) : NAMESPACES[call.name.slice(0, colon)];
+    const prefix = prefixOf(call.name), uri = prefix === undefined ? (names.fallsBackToFn(call) ? NAMESPACES.fn : undefined) : NAMESPACES[prefix];
     if (uri === undefined) return undefined;
-    key = `function {${uri}}${call.name.slice(colon + 1)}`;
+    key = keyOf('function', uri, localName(call.name));
   }
   const candidates = byKey.get(key);
   const arity = call.arity ?? 0;
@@ -70,7 +71,7 @@ const CONSTRUCTORS = 'https://www.w3.org/TR/xpath-functions-31/#constructor-func
 
 const byNamespace = new Map<string, Builtin[]>();
 for (const b of BUILTINS) {
-  const uri = NAMESPACES[b.name.slice(0, b.name.indexOf(':'))], known = byNamespace.get(uri);
+  const uri = NAMESPACES[prefixOf(b.name)!], known = byNamespace.get(uri);
   if (known) known.push(b); else byNamespace.set(uri, [b]);
 }
 

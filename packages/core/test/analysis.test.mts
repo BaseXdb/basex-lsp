@@ -281,3 +281,20 @@ test('the names in the start tag and the end tag of an element belong together',
   assert.deepEqual(matchingTagsAt(analyze(text), text.indexOf('b:c') + 1), []);   // an empty element has no other tag
   assert.deepEqual(matchingTagsAt(analyze(text), text.indexOf('t<')), []);   // in the content
 });
+
+test('variables: a use belongs to the visible declaration that started last, wherever the global one is written', () => {
+  /** For each use of a variable: the text up to its declaration, as a position. */
+  const targets = (text: string) => {
+    const { occurrences } = analyze(text);
+    return occurrences.filter(o => o.kind === 'variable' && !o.declaration).map(o => o.target < 0 ? null : occurrences[o.target].begin);
+  };
+  const forward = 'declare function local:f() { $x };\ndeclare variable $x := 1;\nlocal:f()';
+  assert.deepEqual(targets(forward), [forward.indexOf('$x := 1')]);   // a global is visible before it is declared
+  const shadow = 'declare variable $x := 1;\ndeclare function local:f($x) { $x };\nlet $x := 2 return ($x, let $x := 3 return $x), $x';
+  assert.deepEqual(targets(shadow), [shadow.indexOf('$x)'), shadow.indexOf('$x := 2'), shadow.indexOf('$x := 3'), shadow.indexOf('$x := 1')]);
+  // many functions with a parameter of the same name: each use finds its own
+  const many = Array.from({ length: 50 }, (_, i) => `declare function local:f${i}($a) { $a };`).join('\n') + '\n$a';
+  const found = targets(many);
+  assert.deepEqual(found.slice(0, 50), Array.from({ length: 50 }, (_, i) => many.indexOf(`$a`, many.indexOf(`local:f${i}(`))));
+  assert.equal(found[50], null);   // behind them all: no scope
+});

@@ -1,4 +1,4 @@
-import { declarationOf, occurrenceAt } from './navigate.ts';
+import { declarationOf, localName, occurrenceAt } from './navigate.ts';
 import type { Analysis, Occurrence } from './model.ts';
 
 /** An extent of the text. */
@@ -11,11 +11,8 @@ export type Renamed = { edits: Extent[] } | { error: string };
 const START = 'A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\u{10000}-\\u{EFFFF}';
 const NCNAME = new RegExp(`^[${START}][${START}.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040-]*$`, 'u');
 
-/** The name of an occurrence without prefix or namespace URI: the part that a rename changes. */
-const localName = (o: Occurrence): string => o.name.slice(Math.max(o.name.lastIndexOf(':'), o.name.lastIndexOf('}')) + 1);
-
 /** The extent of the local name of an occurrence: it ends where the occurrence does, and `$` and prefix are before it. */
-const localExtent = (o: Occurrence): Extent => ({ begin: o.end - localName(o).length, end: o.end });
+const localExtent = (o: Occurrence): Extent => ({ begin: o.end - localName(o.name).length, end: o.end });
 
 /**
  * The index of the declaration that the name at an offset stands for, or -1: that of a variable, function or type, or for
@@ -34,7 +31,7 @@ export function renameTarget(analysis: Analysis, offset: number): (Extent & { na
   const i = occurrenceAt(analysis.occurrences, offset);
   if (i < 0 || declarationAt(analysis, offset) < 0) return undefined;
   const o = analysis.occurrences[i];
-  return { ...localExtent(o), name: localName(o) };
+  return { ...localExtent(o), name: localName(o.name) };
 }
 
 /**
@@ -43,7 +40,7 @@ export function renameTarget(analysis: Analysis, offset: number): (Extent & { na
  */
 function conflict(analysis: Analysis, declaration: number, name: string): string | undefined {
   const { occurrences, names } = analysis, target = occurrences[declaration];
-  const renamed = { ...target, name: target.name.slice(0, target.name.length - localName(target).length) + name };
+  const renamed = { ...target, name: target.name.slice(0, target.name.length - localName(target.name).length) + name };
   const key = names.key(renamed), others = occurrences.filter((o, i) => i !== declaration && o.declaration);
   const overlap = (o: Occurrence) => o.required! <= target.arity! && target.required! <= o.arity!;
   if (target.kind === 'function') {
@@ -77,8 +74,8 @@ function conflict(analysis: Analysis, declaration: number, name: string): string
 /**
  * The extents to change when the variable, function or type at an offset (or a call of its constructor function) gets a new
  * local name: its declaration and all uses that resolve to it, and for a type the calls of its constructor function.
- * Prefixes stay as they are, and so does the namespace. A name that an element makes up with its own namespace declaration
- * is not followed.
+ * Prefixes stay as they are, and so does the namespace. A name in an element with namespace declarations of
+ * its own is followed by the namespace that it ends up in.
  */
 export function renameAt(analysis: Analysis, offset: number, name: string): Renamed | undefined {
   const declaration = declarationAt(analysis, offset);
@@ -89,6 +86,9 @@ export function renameAt(analysis: Analysis, offset: number, name: string): Rena
   if (error) return { error };
 
   const { occurrences, names } = analysis, target = occurrences[declaration];
+  // an element declares the namespace of a name with this local name with a computed value: it may be a use that cannot be told
+  // (for a type, a call of the constructor function may be one: its name is that of the type)
+  if (occurrences.some(o => !o.declaration && (o.kind === target.kind || (target.kind === 'type' && o.kind === 'function')) && names.unknown(o) && localName(o.name) === localName(target.name))) return { error: 'A name in an element that declares a namespace with a computed value may be a use of it: not every use is known.' };
   const constructor = target.kind === 'type' ? `function ${names.key(target).slice('type '.length)}` : undefined;
   const edits = occurrences.flatMap((o, i) =>
     i === declaration || o.target === declaration || (constructor && o.kind === 'function' && !o.declaration && o.target < 0 && names.key(o) === constructor) ? [localExtent(o)] : []);

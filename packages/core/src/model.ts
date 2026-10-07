@@ -51,12 +51,22 @@ export interface Occurrence {
   scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
 }
 
-/** How the names of a module are expanded into namespace URI and local name. */
+/**
+ * A namespace that a direct element declares for itself and what it contains: `xmlns:p="uri"`, or `xmlns="uri"` with the empty prefix.
+ * `computed` is the explicit state of a value that is no literal (an enclosed expression): the URI is then not known, and `uri` is empty.
+ */
+export interface ElementBinding { prefix: string; uri: string; computed: boolean; begin: number; end: number }
+
+/** How the names of a module are expanded into namespace URI and local name, where an enclosing direct element may declare namespaces of its own. */
 export interface Names {
-  /** The namespace URI of the name of an occurrence, if it has one. */
+  /** The namespace URI of the name of an occurrence, if it has one (and it is known). */
   namespace(o: Occurrence): string | undefined;
-  /** Whether a prefix is bound: predeclared, or declared in the prolog. */
-  bound(prefix: string): boolean;
+  /** Whether the namespace of the name depends on a namespace declaration of an element with a computed value, and so is not known. */
+  unknown(o: Occurrence): boolean;
+  /** Whether a prefix is bound: predeclared, declared in the prolog, or (if `at`, the extent of the use, is given) by a direct element around it. */
+  bound(prefix: string, at?: { begin: number; end: number }): boolean;
+  /** Whether a direct element around the extent declares the prefix: for that use, the prolog does not. */
+  elementBound(prefix: string, at: { begin: number; end: number }): boolean;
   /** Whether an unprefixed function name falls back to the `fn` namespace: it does unless a default function namespace is declared, even an empty one. */
   fallsBackToFn(o: Occurrence): boolean;
   /** The identity of the name of an occurrence: its kind, namespace URI and local name. */

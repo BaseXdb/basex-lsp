@@ -1,23 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isProvided, repoModule, repositories, uriToPath } from '../src/repository.ts';
-
-test('the path of a namespace in the repository follows the rule of BaseX', () => {
-  assert.equal(uriToPath('http://basex.org/modules/foo'), 'org/basex/modules/foo');
-  assert.equal(uriToPath('http://example.com/a.b/c'), 'com/example/a/b/c');   // dots of the path become slashes
-  assert.equal(uriToPath('http://example.com/'), 'com/example/index');
-  assert.equal(uriToPath('http://example.com'), 'com/example/index');
-  assert.equal(uriToPath('http://host:8080/m'), 'host-8080/m');               // special characters become dashes
-  assert.equal(uriToPath('urn:x:y'), 'urn/x/y');                              // opaque URIs
-  assert.equal(uriToPath('urn:isbn:0-12'), 'urn/isbn/0-12');
-  assert.equal(uriToPath('http://example.com/a b'), 'http-/example.com/a-b'); // not a valid URI: used as it is
-  assert.equal(uriToPath('http://example.com/ü'), 'com/example/-');
-  assert.equal(uriToPath(''), 'index');
-});
+import { isProvided, repoModule, repositories } from '../src/repository.ts';
 
 test('modules that BaseX provides need no file', () => {
   for (const namespace of ['http://basex.org/modules/db', 'http://expath.org/ns/file', 'http://expath.org/ns/http-client',
@@ -94,11 +81,4 @@ test('a module is found by the path of its namespace and an XQuery suffix, in th
   const two = repositories(uri('proj/src/main.xq'));
   assert.equal(repoModule('urn:n', two), at('proj', 'repo', 'urn', 'n.xqm'));   // not in the first
   assert.equal(repoModule('urn:n', []), undefined);
-});
-
-test('uriToPath gives what BaseX gives, for the URIs in uri2path.json (produced by running Strings.uri2path in Java)', () => {
-  const cases: [string, string][] = JSON.parse(readFileSync(new URL('./uri2path.json', import.meta.url), 'utf8'));
-  const differences = cases.filter(([uri, path]) => uriToPath(uri) !== path).map(([uri, path]) => `${JSON.stringify(uri)}: ${uriToPath(uri)} instead of ${path}`);
-  assert.deepEqual(differences, []);
-  assert.ok(cases.length > 50);
 });
