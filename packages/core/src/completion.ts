@@ -7,7 +7,7 @@ import type { Analysis, Declaration, Occurrence } from './model.ts';
 /** A proposal: what to show, and the text that replaces the word at the offset. */
 export interface Completion {
   label: string;
-  kind: 'variable' | 'function' | 'keyword';
+  kind: 'variable' | 'function' | 'keyword' | 'class' | 'property';   // a class is the name of an element, a property that of an attribute
   signature?: string;   // functions: the signature, laid out for display
   documentation?: string;   // the URL of the documentation of a built-in function
   definition?: { begin: number; end: number };   // a function of the document: the extent of its name
@@ -41,7 +41,7 @@ export function expectedTokens(prefix: string): Set<string> | undefined {
     if (e.getBegin() !== prefix.length || e.getExpected() >= 0) return undefined;   // an error before the end, or one that is no lexical error
     const tokens = new Set(parser.getExpectedTokenSet(e));
     const word = /([A-Za-z][\w.-]*)\s*$/.exec(prefix)?.[1];
-    if (word && KEYWORDS.includes(word) && tokens.has("'+'")) return undefined;   // read as a name: an operator may follow
+    if (word && KEYWORDS.includes(word) && tokens.has("','")) return undefined;   // read as a name: an operator or a comma may follow, which no start of an expression allows
     return tokens;
   }
   return undefined;
@@ -69,7 +69,8 @@ const PARAMETER = new RegExp(`^\\$((?:Q\\{[^}]*\\})?${NAME}(?::${NAME})?)`, 'u')
 /**
  * The proposals at an offset: variables in scope after `$`, functions of the module and built-in ones, and keywords. The
  * word before the offset is looked at in the text, as the code around it is mostly incomplete. `masked` are the extents of
- * strings, comments and character data, which are no code. Names after `/`, `@`, `<` and `::` are no functions.
+ * strings, comments and character data, which are no code. After `/` and `@`, after `<` of a constructor,
+ * and in a start tag, the names of elements or attributes that the module writes are proposed; after `::` and `</` nothing is.
  */
 export function completionsAt(text: string, analysis: Analysis, masked: [number, number][], offset: number): Completions | undefined {
   if (masked.some(([b, e]) => b < offset && offset < e)) return undefined;
@@ -77,13 +78,38 @@ export function completionsAt(text: string, analysis: Analysis, masked: [number,
   if (!match) return undefined;
   const [word, dollar, first, colon, local] = match;
   const begin = offset - word.length;
-  if (/[/@<]$/.test(text.slice(0, begin)) || (!first && colon)) return undefined;   // names of nodes, and `::`
+  const before = text.slice(0, begin);
+  // the names of nodes that the module writes are proposed in steps of paths, in constructors, and for the attributes of a start tag; those of closing tags and `::` are not
+  const step = /@$/.test(before) ? 'attribute' : /\/$/.test(before) && !/<\/$/.test(before) ? 'element' : undefined;
+  if ((/\/$/.test(before) && !step) || (!first && colon)) return undefined;
   const { names, occurrences, declarations } = analysis;
   const items: Completion[] = [];
   // what may start here, if the parser can tell: no variable where no `$` is accepted, and no function where no name is
   const from = probeStart(text, declarations, begin);
   const expected = begin - from > PROBE_LIMIT ? undefined : expectedTokens(text.slice(from, begin));
   const nameAllowed = !expected || expected.has('NonKeywordQName') || expected.has('URIQualifiedName');
+
+  const written = `${first ?? ''}${colon ?? ''}${local ?? ''}`;   // what is typed of a name, with prefix
+  const proposeNodes = (list: string[], kind: 'class' | 'property') => {
+    const found = list.filter(n => n !== written && n.toLowerCase().includes(written.toLowerCase()));
+    return found.length ? { begin, items: found.map((n): Completion => ({ label: n, kind, insert: n, sort: '1' })) } : undefined;
+  };
+
+  if (step) {
+    if (dollar || !expected || !nameAllowed) return undefined;   // only where the parser says that a name may start
+    return proposeNodes(step === 'element' ? analysis.nodeNames.elements : analysis.nodeNames.attributes, step === 'element' ? 'class' : 'property');
+  }
+  /** Whether the `<` at an offset starts a constructor: where the parser accepts an expression, or the content of an element, before it; elsewhere it is a comparison. */
+  const startsConstructor = (lt: number) => {
+    const start = probeStart(text, declarations, lt);
+    const ahead = lt - start > PROBE_LIMIT ? undefined : expectedTokens(text.slice(start, lt));
+    return !!ahead && (ahead.has('NonKeywordQName') || ahead.has("'</'"));
+  };
+  if (/<$/.test(before)) return !dollar && startsConstructor(begin - 1) ? proposeNodes(analysis.nodeNames.elements, 'class') : undefined;
+  if (expected?.has("'/>'")) return dollar ? undefined : proposeNodes(analysis.nodeNames.attributes, 'property');   // in a start tag: the names are those of attributes
+  // behind the name of the element, the parser cannot be asked: it needs the token after the name to tell what the `<` is
+  const tag = /<[\p{L}_][\p{L}\p{N}_.\-]*(?::[\p{L}_][\p{L}\p{N}_.\-]*)?\s+$/u.exec(before);
+  if (tag && !dollar && startsConstructor(tag.index)) return proposeNodes(analysis.nodeNames.attributes, 'property');
 
   if (dollar) {
     if (expected && !expected.has("'$'")) return undefined;

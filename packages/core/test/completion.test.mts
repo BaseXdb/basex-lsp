@@ -131,3 +131,80 @@ test('a variable is not proposed within its own binding', () => {
   assert.deepEqual(complete('some $s in (1, 2) satisfies $|')?.labels, ['$s']);
   assert.deepEqual(complete('let $x := 1 return $|')?.labels, ['$x']);
 });
+
+test('names of elements and attributes that the module writes are proposed in steps of paths, each in its place', () => {
+  const doc = 'let $b := <book id="1" lang="en"><title>T</title><author name="x"/></book> return $b';
+  assert.deepEqual(complete(`${doc}/ti|`)!.labels, ['title']);
+  assert.deepEqual(complete(`${doc}/|`)!.labels, ['author', 'book', 'title']);   // elements only
+  assert.deepEqual(complete(`${doc}//|`)!.labels, ['author', 'book', 'title']);
+  assert.deepEqual(complete(`${doc}/@|`)!.labels, ['id', 'lang', 'name']);   // attributes only
+  assert.deepEqual(complete(`${doc}/@na|`)!.labels, ['name']);
+  assert.deepEqual(complete(`${doc}/@na|`)!.items.map(i => i.kind), ['property']);
+  assert.deepEqual(complete(`${doc}/ti|`)!.items.map(i => i.kind), ['class']);
+  assert.equal(complete(`${doc}/title|`), undefined);   // what is typed is all there is
+  assert.equal(complete(`${doc}/zzz|`), undefined);   // nothing fits
+  // the names of the steps of paths, of tests and of computed constructors are taken as well, by what they are
+  const steps = '$x/aa/child::bb/@cc/attribute::dd, element ee { attribute ff { 1 } }, $y instance of element(gg), $y instance of attribute(hh), $x/*/text()';
+  assert.deepEqual(complete(`${steps}, $z/|`)!.labels, ['aa', 'bb', 'ee', 'gg']);
+  assert.deepEqual(complete(`${steps}, $z/@|`)!.labels, ['cc', 'dd', 'ff', 'hh']);
+  assert.equal(complete(`${doc}/ti|`)!.begin, `${doc}/`.length);
+});
+
+test('names of nodes are not proposed in closing tags, after axes, in strings, or where no name may start', () => {
+  const doc = 'let $b := <book id="1"><title>T</title></book> return $b';
+  assert.equal(complete(`${doc}, <a>1</|`), undefined);   // a closing tag
+  assert.equal(complete(`${doc}/child::ti|`), undefined);
+  assert.equal(complete(`<a x="{ 1 }/ti|"/>`), undefined);   // in a string
+  assert.equal(complete(`<a/|>`), undefined);   // no name may start in the end of a tag
+});
+
+test('names of attributes that only begin like a namespace declaration are names, and the names of union tests are taken one by one', () => {
+  /** The labels at the end of a text (the cursor marker `|` of `complete` is also the operator of a union). */
+  const atEnd = (text: string) => {
+    const analysis = analyze(text);   // one line
+    return completionsAt(text, analysis, maskedOf(analysis, (_line, character) => character), text.length)?.items.map(i => i.label);
+  };
+  assert.deepEqual(atEnd('<a xmlnsfoo="v" xmlns:p="urn:p" xmlns="urn:d" p:x="1"/>/@'), ['p:x', 'xmlnsfoo']);   // no declaration is a name
+  const unions = '$x/child::(aa | bb), $x/@(cc | dd), $y instance of element(ee | ff), $z/';
+  assert.deepEqual(atEnd(unions + '@'), ['cc', 'dd']);
+  assert.deepEqual(atEnd(unions), ['aa', 'bb', 'ee', 'ff']);
+  assert.deepEqual(atEnd('$x/@(cc|dd), $x/@'), ['cc', 'dd']);   // without spaces
+  // the first slice is for names without a URI in braces: they are not proposed
+  assert.equal(atEnd('$x/Q{urn:t}part, element Q{urn:t}other { 1 }, $x/'), undefined);
+});
+
+test('a test inside of a union is no name, and the parentheses of the union are not those of the test', () => {
+  const atEnd = (text: string) => {
+    const analysis = analyze(text);
+    return completionsAt(text, analysis, maskedOf(analysis, (_line, character) => character), text.length)?.items.map(i => i.label);
+  };
+  assert.deepEqual(atEnd('$x/child::(element(foo) | bb), $y/'), ['bb', 'foo']);   // `foo` as the name that the element test names, and not `elementfoo`
+  assert.deepEqual(atEnd('$x/child::(text() | comment() | node() | *), $y/'), undefined);   // no names at all
+  assert.deepEqual(atEnd('$x/child::(aa | bb | cc), $y/'), ['aa', 'bb', 'cc']);
+});
+
+test('names of elements are proposed after the < of a constructor, and not after a < that compares', () => {
+  const doc = 'let $b := <book id="1" lang="en"><title>T</title><author name="x"/></book> return';
+  assert.deepEqual(complete(`${doc} <|`)!.labels, ['author', 'book', 'title']);
+  assert.deepEqual(complete(`${doc} <ti|`)!.labels, ['title']);
+  assert.deepEqual(complete(`${doc} <ti|`)!.items.map(i => i.kind), ['class']);
+  assert.deepEqual(complete(`${doc} ($b, <|`)!.labels, ['author', 'book', 'title']);   // an argument
+  assert.deepEqual(complete(`${doc} <a>text <|`)!.labels, ['author', 'book', 'title']);   // in the content of an element, where < is the start of another
+  assert.deepEqual(complete(`${doc} <a>{ 1 }<|`)!.labels, ['author', 'book', 'title']);
+  assert.equal(complete(`${doc} 1 <|`), undefined);   // a comparison
+  assert.equal(complete(`${doc} $b <|`), undefined);
+  assert.equal(complete(`${doc} $b <ti|`), undefined);
+  assert.equal(complete(`${doc} <a>1</|`), undefined);   // a closing tag
+});
+
+test('names of attributes are proposed in a start tag, and nothing else is', () => {
+  const doc = 'let $b := <book id="1" lang="en"><title>T</title><author name="x"/></book> return';
+  assert.deepEqual(complete(`${doc} <book |`)!.labels, ['id', 'lang', 'name']);
+  assert.deepEqual(complete(`${doc} <book i|`)!.labels, ['id']);
+  assert.deepEqual(complete(`${doc} <book i|`)!.items.map(i => i.kind), ['property']);
+  assert.deepEqual(complete(`${doc} <book id="1" la|`)!.labels, ['lang']);   // a second attribute
+  assert.deepEqual(complete(`${doc} <book lang="en" |`)!.labels, ['id', 'lang', 'name']);
+  assert.equal(complete(`${doc} <book id="x|"`), undefined);   // in a value
+  assert.equal(complete(`${doc} <book id="{ abs|"`)?.items.some(i => i.kind === 'property') ?? false, false);   // in an expression of a value
+  assert.deepEqual(complete(`${doc} <book>|`)?.labels ?? [], []);   // in the content: nothing is proposed
+});

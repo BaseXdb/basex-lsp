@@ -129,7 +129,29 @@ for (const name of [...TRACKED, ...SCOPES, ...BINDINGS]) rule(name).tracked = tr
 /** Nonterminals that tell where the focus is needed and where it is set, and where direct elements declare namespaces. */
 const WATCHED = new Set(['ContextValueRef', 'AxisStep', 'UnaryLookup', 'AbsolutePathExpr', 'RelativePathExpr', 'SimpleMapExpr', 'PipelineExpr',
   'Predicate', 'TransformWithExpr', 'InlineFunctionExpr', 'FunctionDecl', 'DirElemConstructor', 'SchemaImport', 'ElementNodeType', 'AttributeNodeType', 'ValidateExpr',
-  'ModuleDecl', 'ParamList', 'ParamListWithDefaults', 'CDataSection', 'DirPIConstructor']);
+  'ModuleDecl', 'ParamList', 'ParamListWithDefaults', 'CDataSection', 'DirPIConstructor',
+  'AbbreviatedStep', 'FullStep', 'DirAttributeList', 'CompElemConstructor', 'CompAttrConstructor', 'ElementName', 'AttributeName']);
+
+/** Whether the name of an attribute declares a namespace: `xmlns`, or `xmlns:p`, and not `xmlnsfoo`. */
+const isNamespaceDeclaration = (name: string): boolean => name === 'xmlns' || name.startsWith('xmlns:');
+
+/** The names in a test that is a union of name tests (`a | b`, `(a | b)`, `((a | b) | c)`), or just a name; what is no plain name (`*`, `element(a)`) gives none. */
+function unionNames(text: string): string[] {
+  const test = text.trim(), parts: string[] = [];
+  let depth = 0, from = 0;
+  for (let i = 0; i < test.length; i++) {
+    if (test[i] === '(') depth++;
+    else if (test[i] === ')') depth--;
+    else if (test[i] === '|' && depth === 0) { parts.push(test.slice(from, i)); from = i + 1; }
+  }
+  if (parts.length) return [...parts, test.slice(from)].flatMap(unionNames);
+  // one test: in parentheses that belong together (not `(a)|(b)`, which was split above), a union again
+  if (test.startsWith('(') && test.endsWith(')')) return unionNames(test.slice(1, -1));
+  return NODE_NAME.test(test) ? [test] : [];
+}
+
+/** A name, with a prefix or not: what a node name that can be proposed again looks like (not `*`, not `text()`). */
+const NODE_NAME = /^[\p{L}_][\p{L}\p{N}_.\-]*(?::[\p{L}_][\p{L}\p{N}_.\-]*)?$/u;
 
 /** The delimiters of tags, CDATA sections and processing instructions in direct constructors: no operators, though some of them are spelled like such. */
 const DELIMITERS = new Set(['<', '</', '>', '/>', '<![CDATA[', ']]>', '<?', '?>']);
@@ -169,6 +191,9 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly parameters: { begin: number; end: number }[] = [];
   /** The annotations and the `external` flag of declared variables, functions and types, by the position of their names. */
   readonly modifiers = new Map<number, Modifiers>();
+  /** The names of elements and of attributes that the module writes: in constructors, in steps of paths, and in tests. */
+  readonly elementNames = new Set<string>();
+  readonly attributeNames = new Set<string>();
   /** The names in the start tags and end tags of direct elements, in the order in which the elements end. */
   readonly tags: TagPair[] = [];
   /** The base URI declared in the prolog, if any. */
@@ -344,7 +369,11 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       case 'SchemaImport': this.schemas = true; break;
       case 'ModuleDecl': this.library = true; break;
       case 'ParamList': case 'ParamListWithDefaults': this.parameters.push({ begin, end }); break;
-      case 'ElementNodeType': case 'AttributeNodeType': this.annotations.push({ begin, end }); break;
+      case 'ElementNodeType': case 'AttributeNodeType': {   // [element, (, names, ...]: the names are those of a union (a | b)
+        this.annotations.push({ begin, end });
+        if (count > 3) this.addName(name === 'ElementNodeType' ? this.elementNames : this.attributeNames, child(2));
+        break;
+      }
       case 'ValidateExpr':   // [validate, (lax | strict | type TypeName)?, {, expr, }]
         for (let i = 0; i + 1 < count; i++) {
           const e = child(i);
@@ -363,8 +392,24 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         }
         const named = (c: number): [number, number] => [tokens[child(c).first].begin, tokens[child(c).last].end];
         this.tags.push({ open: named(1), close: closing > 0 && closing + 1 < count ? named(closing + 1) : undefined });
+        this.addName(this.elementNames, child(1));
         break;
       }
+      case 'AbbreviatedStep':   // [@ test] or [test]
+        if (count === 2) this.addName(this.attributeNames, child(1)); else if (count === 1) this.addName(this.elementNames, child(0));
+        break;
+      case 'FullStep': {   // [axis, test]: the axis tells what the names are of
+        const axis = this.text(child(0).first, child(0).first);
+        if (axis === 'attribute') this.addName(this.attributeNames, child(1)); else if (axis !== 'namespace') this.addName(this.elementNames, child(1));
+        break;
+      }
+      case 'DirAttributeList':   // the names of the attributes of this element, not those of elements in their values
+        for (let c = 0; c < count; c++) if (child(c).name && !isNamespaceDeclaration(this.text(child(c).first, child(c).first))) this.addName(this.attributeNames, child(c));
+        break;
+      case 'CompElemConstructor': if (count > 1) this.addName(this.elementNames, child(1)); break;   // [element, name, {, ... }]
+      case 'CompAttrConstructor': if (count > 1) this.addName(this.attributeNames, child(1)); break;
+      case 'ElementName': this.addName(this.elementNames, child(0)); break;
+      case 'AttributeName': this.addName(this.attributeNames, child(0)); break;
       case 'CDataSection': case 'DirPIConstructor':
         for (let c = 0; c < count; c++) {
           const e = child(c);
@@ -387,7 +432,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       if (isOperator(i, '{')) depth++;
       else if (isOperator(i, '}')) depth--;
       else if (depth === 0 && (isOperator(i, '>') || isOperator(i, '/>'))) return;   // the start tag ends: the content has its own elements
-      else if (depth === 0 && t.qualified && (text === 'xmlns' || text.startsWith('xmlns:'))) {
+      else if (depth === 0 && t.qualified && isNamespaceDeclaration(text)) {
         // [xmlns:p, =, quote, content*, quote]: the content may be split into tokens, and an enclosed expression in it is no literal
         const quote = this.text(i + 2, i + 2);
         if (quote !== String.fromCharCode(34) && quote !== String.fromCharCode(39)) continue;
@@ -398,6 +443,11 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         this.bindings.push({ prefix: text.slice(6), uri: computed ? '' : decodeReferences(value), computed, begin, end });
       }
     }
+  }
+
+  /** Remembers the name that an entry is made of, if it is one, or the names of a union of name tests: `(a | b)`, or `a | b`. */
+  private addName(names: Set<string>, e: Entry): void {
+    for (const name of unionNames(this.text(e.first, e.last))) names.add(name);
   }
 
   private text(first: number, last: number): string {

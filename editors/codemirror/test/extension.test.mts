@@ -84,6 +84,12 @@ test('completion: variables, functions with snippets, and nothing in strings', (
   assert.equal(keyword.apply, undefined);
   assert.equal(at('"ab|c"'), null);   // inside a string
   assert.equal(at(''), null, 'nothing typed, not requested');
+  // the names of elements and attributes come at once: after `<`, in a start tag, and in a path
+  assert.deepEqual(at('<book id="1"/>, <|')!.options.map(o => o.label), ['book']);
+  assert.deepEqual(at('<book id="1"/>, <book |')!.options.map(o => o.label), ['id']);
+  assert.deepEqual(at('<book id="1"/>/@|')!.options.map(o => o.label), ['id']);
+  assert.equal(at('<book id="1"/>, 1 <|'), null, 'a comparison');
+  assert.equal(at('<book id="1"/>, abs(|'), null, 'no names to propose: not at once');
   assert.ok(at('', true)!.options.length > 500, 'requested: everything');
 });
 

@@ -37,7 +37,9 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
   BaseX modules, and after a prefix those of its namespace) and keywords. What is proposed is what the parser accepts at the cursor, where it
   can tell: keywords, and variables and functions only where a `$` or a name may start (not after a word that is a keyword and a name,
   such as `declare`, and not after a syntax error). The list may be too wide, but not too narrow. Calls are inserted with the required parameters as placeholders.
-  Names in paths (after `/`, `@`, `<`) are not proposed; functions of imported modules are not yet.
+  The names of elements and attributes that the file writes (in constructors, steps, tests and computed constructors) are proposed where
+  the parser accepts a name: elements after `/` and after the `<` of a constructor (not after a `<` that compares), attributes after `@`
+  and in a start tag. Nothing is proposed in closing tags or after `::`. Names with a URI in braces (`Q{urn:x}name`) are not collected or proposed yet. Functions of imported modules are not yet.
 - **Signature help** while typing the arguments of a call, for declared and built-in functions, with the current parameter marked.
   The call is found in the text, so it works in incomplete code; strings, comments and the character data of direct constructors are skipped as far as the parser has recognized them.
 - **Go to definition** and **find references** for variables, functions (by name and number of arguments, with

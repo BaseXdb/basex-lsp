@@ -130,6 +130,22 @@ test('folding ranges are served', async () => {
   }
 });
 
+test('completion: names of elements and attributes after / and @, which are also trigger characters', async () => {
+  const s = start();
+  try {
+    const init = await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
+    assert.deepEqual(init.capabilities.completionProvider.triggerCharacters, ['$', ':', '/', '@', '<']);
+    s.send({ method: 'initialized', params: {} });
+    const uri = 'file:///n.xq', textDocument = { uri };
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: '<a id="1"><b/></a>/' } } });
+    const items = await s.request('textDocument/completion', { textDocument, position: { line: 0, character: 19 } });
+    assert.deepEqual(items.map((i: any) => [i.label, i.kind]), [['a', 7], ['b', 7]]);   // classes: the elements
+    assert.equal(items.every((i: any) => i.textEdit.range.start.character === 19), true);
+  } finally {
+    s.stop();
+  }
+});
+
 test('definition and references', async () => {
   const s = start();
   try {

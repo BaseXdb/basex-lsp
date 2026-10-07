@@ -28,7 +28,9 @@ function toCompletion(proposal: Proposal, state: EditorState): Completion {
 export function completionSource(context: CompletionContext): CompletionResult | null {
   const { state, pos } = context;
   const found = completionsAt(state.doc.toString(), analysisOf(state), maskedIn(state), pos);
-  if (!found || (!context.explicit && found.begin === pos)) return null;   // nothing is typed yet: only on request
+  // nothing is typed yet: only on request, except for the names of elements and attributes, which a `/`, `@`, `<` or a space in a start tag asks for
+  const names = !!found && found.items.length > 0 && found.items.every(item => item.kind === 'class' || item.kind === 'property');
+  if (!found || (!context.explicit && found.begin === pos && !names)) return null;
   return { from: found.begin, options: found.items.map(item => toCompletion(item, state)), validFor: /^[\p{L}\p{N}_.\-:$]*$/u };
 }
 

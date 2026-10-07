@@ -82,6 +82,7 @@ export interface Analysis {
   names: Names;                // how the names of the module are expanded
   baseUri?: string;            // the base URI declared in the prolog
   tags: TagPair[];             // the direct elements: the names of their start tags and end tags
+  nodeNames: { elements: string[]; attributes: string[] };   // the names of elements and attributes that the module writes, as written, sorted
   warnings: Warning[];         // what is valid but may fail or surprise when evaluated; none if there are syntax errors
   problems: Problem[];         // the static errors that BaseX would report; none if there are syntax errors, as then it reports no others
 }

@@ -44,7 +44,7 @@ connection.onInitialize(params => {
       documentHighlightProvider: true,
       renameProvider: params.capabilities.textDocument?.rename?.prepareSupport ? { prepareProvider: true } : true,
       hoverProvider: true,
-      completionProvider: { triggerCharacters: ['$', ':'] },
+      completionProvider: { triggerCharacters: ['$', ':', '/', '@', '<'] },
       signatureHelpProvider: { triggerCharacters: ['(', ','], retriggerCharacters: [','] },
       documentLinkProvider: {},
     },
@@ -114,7 +114,7 @@ connection.languages.semanticTokens.on(({ textDocument }) => {
   return builder.build();
 });
 
-const kinds = { variable: CompletionItemKind.Variable, function: CompletionItemKind.Function, keyword: CompletionItemKind.Keyword };
+const kinds = { variable: CompletionItemKind.Variable, function: CompletionItemKind.Function, keyword: CompletionItemKind.Keyword, class: CompletionItemKind.Class, property: CompletionItemKind.Property };
 
 const symbolKinds: Record<Declaration['kind'], SymbolKind> = {
   function: SymbolKind.Function, variable: SymbolKind.Variable, namespace: SymbolKind.Namespace,
