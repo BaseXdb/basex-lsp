@@ -10,8 +10,8 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 - **Error marks** for syntax errors, with the message and the position of the parser, and where there is none for the static errors that BaseX
   would report: an undeclared variable (`XPST0008`), an unknown function or one with another number of arguments (`XPST0017`), an unknown type (`XPST0051`), a prefix that is
   not declared (`XPST0081`), a function declared twice (`XQST0034`). Names of
-  imported modules are not judged, as no other file is read. Warnings are shown for the context value in the body of a function, which fails if the function is evaluated without one, and, as information, for unused variables, functions, types and namespace prefixes (not those that other modules may use). A construct that the grammar cannot
-  read unambiguously is shown as an information and not as an error.
+  imported modules are not judged, as no other file is read. Warnings are shown for the context value in the body of a function, which fails if the function is evaluated without one, and, as hints, for unused variables, functions, types and namespace prefixes (not those that other modules may use). A construct that the grammar cannot
+  read unambiguously is shown as a hint and not as an error.
 - **Folding** of multi-line expressions, constructors and comments.
 - **Completion** of variables in scope (after `$`), functions declared in the document, the built-in functions of BaseX
   (unprefixed for `fn`, prefixed for its modules, and the functions of a namespace after its prefix) and keywords, and after `/`, `@` and `<` and in a start tag the names of elements and attributes that the document writes, only what the parser accepts at the cursor where it can tell (no variables or functions where no `$` or name may start). The names of elements and attributes are shown at once after `/`, `@` and `<` and in a start tag; the others only once something is typed, or on request. A function is

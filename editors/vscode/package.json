@@ -78,6 +78,21 @@
           "type": "string",
           "default": "",
           "markdownDescription": "The repository of BaseX (its option `REPOPATH`), in which modules are looked up when an `import module` has no location hint. If empty, it is taken from the options file `.basex` of the BaseX home directory, or else the nearest folder `repo` next to the file or above it."
+        },
+        "basex.unusedCode.severity": {
+          "type": "string",
+          "enum": [
+            "hint",
+            "information",
+            "warning"
+          ],
+          "default": "hint",
+          "markdownEnumDescriptions": [
+            "The unused code is faded out in the editor, and not listed in the Problems view.",
+            "The unused code is faded out, underlined as information, and listed in the Problems view.",
+            "The unused code is faded out, underlined as a warning, and listed in the Problems view."
+          ],
+          "markdownDescription": "How unused variables, functions, types and namespace prefixes are reported. VS Code lists only information, warnings and errors in the Problems view; a hint is shown in the editor only."
         }
       }
     },

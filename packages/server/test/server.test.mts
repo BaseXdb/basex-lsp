@@ -146,6 +146,32 @@ test('completion: names of elements and attributes after / and @, which are also
   }
 });
 
+test('unused code is reported as a hint, or as the severity that the setting basex.unusedCode.severity says', async () => {
+  const uri = 'file:///u.xq';
+  const unused = async (settings: object, severity: number) => {
+    const s = start({ settings });
+    try {
+      await s.request('initialize', { processId: null, rootUri: null, capabilities: { workspace: { configuration: true } } });
+      s.send({ method: 'initialized', params: {} });
+      s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'declare function local:f() { . }; let $x := 1 return 2' } } });
+      // the document is validated when it is opened, and again when the settings have arrived
+      for (let i = 0; i < 4; i++) {
+        const { diagnostics } = await s.notification('textDocument/publishDiagnostics');
+        const found = diagnostics.map((d: any) => [d.code, d.severity, d.tags ?? []]);
+        if (found.some((d: any[]) => d[0] === 'unused-variable' && d[1] === severity)) return found;
+      }
+      return [];
+    } finally {
+      s.stop();
+    }
+  };
+  const faded = [1];   // DiagnosticTag.Unnecessary
+  assert.deepEqual(await unused({}, 4), [['unused-function', 4, faded], ['context-value', 2, []], ['unused-variable', 4, faded]]);
+  assert.deepEqual(await unused({ unusedCode: { severity: 'information' } }, 3), [['unused-function', 3, faded], ['context-value', 2, []], ['unused-variable', 3, faded]]);
+  assert.deepEqual(await unused({ unusedCode: { severity: 'warning' } }, 2), [['unused-function', 2, faded], ['context-value', 2, []], ['unused-variable', 2, faded]]);
+  assert.deepEqual(await unused({ unusedCode: { severity: 'nonsense' } }, 4), [['unused-function', 4, faded], ['context-value', 2, []], ['unused-variable', 4, faded]]);   // not a severity: the default
+});
+
 test('definition and references', async () => {
   const s = start();
   try {

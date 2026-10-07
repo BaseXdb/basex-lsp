@@ -66,8 +66,10 @@ test('errors are marked; an ambiguity of the grammar is only an information', ()
   // where there is no syntax error, the static errors that BaseX reports, and warnings
   assert.deepEqual(diagnosticsOf(stateOf('$x, foo(), p:a')).map(d => [d.source, d.severity]), [['XPST0008', 'error'], ['XPST0017', 'error'], ['XPST0081', 'error']]);
   assert.deepEqual(diagnosticsOf(stateOf('declare function local:f() { . }; local:f()')).map(d => [d.source, d.from, d.to]), [['context-value', 29, 30]]);   // the `.` in the body
+  // unused names are hints (which CodeMirror fades), the context value is a warning
+  assert.deepEqual(diagnosticsOf(stateOf('declare function local:f() { . }; let $x := 1 return 2')).map(d => [d.source, d.severity]), [['unused-function', 'hint'], ['context-value', 'warning'], ['unused-variable', 'hint']]);
   const [ambiguity] = diagnosticsOf(stateOf('element div { 1 }'));
-  assert.deepEqual([ambiguity.severity, ambiguity.source], ['info', 'ambiguous-input']);
+  assert.deepEqual([ambiguity.severity, ambiguity.source], ['hint', 'ambiguous-input']);
 });
 
 test('folding: from the end of the first line to the end of the last', () => {

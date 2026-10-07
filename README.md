@@ -18,7 +18,7 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Warnings** for what BaseX accepts, but that may fail or is probably not meant. They carry no code of XQuery, as they are no static errors:
   the context value in the body of a function (`context-value`), which is undefined unless the function is evaluated with a focus; and
   unused variables, functions, types and namespace prefixes (`unused-variable`, `unused-function`, `unused-type`, `unused-namespace`).
-  The context value is a warning; what is unused is a hint, which editors may fade out (in CodeMirror, an information).
+  The context value is a warning; what is unused is a hint, which editors may fade out (CodeMirror has the hint level as well).
   What other modules may use is not reported: in a library module, everything that is not `%private`, and in any module a function
   with an annotation of another module (such as `%rest:path`). Parameters, external variables, and variables whose names begin with an
   underscore are not reported either. A prefix counts as used where a name has it, but not in a string (`xs:QName("p:x")`), and a function
@@ -77,6 +77,7 @@ build pipeline, has the same analysis in the browser, without a server. See [edi
 | Setting | Meaning |
 | --- | --- |
 | `basex.repository` (VS Code) | The repository of BaseX, in which modules without a location hint are looked up. Eclipse and other clients use the environment variable `BASEX_REPOPATH` instead. Empty by default: see below. |
+| `basex.unusedCode.severity` (VS Code) | How unused variables, functions, types and namespace prefixes are reported: `hint` (the default: faded out in the editor, not listed in the Problems view), `information` or `warning` (faded out as well, and listed in the Problems view). |
 
 ## Modules and the repository
 

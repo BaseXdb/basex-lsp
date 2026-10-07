@@ -22,8 +22,8 @@ const rules: { folder: string; description: string; allowed: (specifier: string)
     allowed: s => s.startsWith('.') || s === '@basex/core' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
   },
   {
-    folder: 'apps/web', description: 'the playground imports its own files, the core, the CodeMirror package, and CodeMirror',
-    allowed: s => s.startsWith('.') || s === '@basex/core' || s === '@basex/codemirror-lang-xquery' || s === 'codemirror' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
+    folder: 'apps/web', description: 'the playground imports its own files, the core, the CodeMirror package, CodeMirror, and its themes',
+    allowed: s => s.startsWith('.') || s === '@basex/core' || s === '@basex/codemirror-lang-xquery' || s === 'codemirror' || s === '@fsegurai/codemirror-theme-bundle' || s.startsWith('@codemirror/') || s.startsWith('@lezer/'),
   },
 ];
 

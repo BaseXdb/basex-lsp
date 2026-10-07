@@ -41,7 +41,7 @@ import only what the table says (the test `test/architecture.test.mts` checks it
 | `editors/vscode` | the VS Code extension: manifest, client, TextMate grammar | Node, `vscode`, `vscode-languageclient` |
 | `editors/eclipse` | the Eclipse plugin: file type, the LSP4E launcher (Java); its TM4E grammar is made from the one of VS Code | |
 | `editors/codemirror` | the CodeMirror 6 package (published as `@basex/codemirror-lang-xquery`): the language pack | `core`, CodeMirror, Lezer |
-| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, CodeMirror |
+| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, CodeMirror and its themes |
 | `assets/` | what editors share: `language-configuration.json` (comments, brackets, the pairs that are closed when typed), the logo | |
 | `grammar/` | the EBNF grammar, copied from the REx repository | |
 | `scripts/` | build, packaging, grammar, versions | |
@@ -134,7 +134,9 @@ none. The VS Code Marketplace does not accept `-SNAPSHOT`: publishing pre-releas
 ## Playground
 
 `apps/web` is a page that uses the CodeMirror package: highlighting, errors, folding, completion, hover, signature help,
-occurrences, F12 / Ctrl-click go to definition, and an outline and status line from the analysis of the core. There is no
+occurrences, F12 / Ctrl-click go to definition, an outline and status line from the analysis of the core, a Problems pane below the editor (all diagnostics of every severity in the order of the text, from `forEachDiagnostic`; a click selects what they mark; the pane can be folded), and a chooser of themes
+(`themes.ts`: the colours of the page as a light and a dark theme, the default style of CodeMirror, and the themes of `@fsegurai/codemirror-theme-bundle` and `@codemirror/theme-one-dark`;
+hovering shows a theme, a click keeps it, the choice is remembered in the browser; where the column is hidden on a narrow screen, a list in the header does the same). There is no
 server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the page to `apps/web/out/`; open `index.html` there, or serve the folder
 with any static server. On the default branch, the `pages` job of `.gitlab-ci.yml` publishes the page with GitLab Pages;
 the link is shown under Deploy > Environments ("prototype") and in the project information.

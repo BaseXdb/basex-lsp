@@ -5,44 +5,78 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>XQuery editor prototype</title>
 <style>
-  :root {
+  :root, .vars-light {
     --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa; --accent: #0969da; --mark: #fff3b0;
     --keyword: #cf222e; --string: #0a3069; --number: #0550ae; --operator: #6e7781; --comment: #6e7781; --regexp: #116329;
     --decorator: #8250df; --variable: #953800; --function: #8250df; --method: #8250df; --parameter: #953800;
     --namespace: #1a7f37; --type: #0550ae; --class: #116329; --property: #0550ae; --enumMember: #0550ae; --macro: #0a7d86;
+    --error: #cf222e; --warning: #9a6700; --info: #0969da; --hint: #6e7781;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --line: #30363d; --panel: #161b22; --accent: #58a6ff; --mark: #5a4a00;
-      --keyword: #ff7b72; --string: #a5d6ff; --number: #79c0ff; --operator: #8b949e; --comment: #8b949e; --regexp: #7ee787;
-      --decorator: #d2a8ff; --variable: #ffa657; --function: #d2a8ff; --method: #d2a8ff; --parameter: #ffa657;
-      --namespace: #7ee787; --type: #79c0ff; --class: #7ee787; --property: #79c0ff; --enumMember: #79c0ff; --macro: #56d4dd;
-    }
+  /* the dark set: the class is set on the page by main.ts where the system is dark, and on the editor by its dark theme */
+  .vars-dark {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --line: #30363d; --panel: #161b22; --accent: #58a6ff; --mark: #5a4a00;
+    --keyword: #ff7b72; --string: #a5d6ff; --number: #79c0ff; --operator: #8b949e; --comment: #8b949e; --regexp: #7ee787;
+    --decorator: #d2a8ff; --variable: #ffa657; --function: #d2a8ff; --method: #d2a8ff; --parameter: #ffa657;
+    --namespace: #7ee787; --type: #79c0ff; --class: #7ee787; --property: #79c0ff; --enumMember: #79c0ff; --macro: #56d4dd;
+    --error: #ff7b72; --warning: #d29922; --info: #58a6ff; --hint: #8b949e;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
   header img { height: 28px; }
   header h1 { font-size: 16px; margin: 0; font-weight: 600; }
   header select { margin-left: auto; font: inherit; padding: 2px 6px; }
+  header select + select { margin-left: 0; }
+  #theme-select { display: none; }
   main { flex: 1; display: flex; min-height: 0; }
-  #editor { flex: 1; min-width: 0; }
-  aside { width: 260px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 8px 0; }
-  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 16px 8px; }
+  #work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #editor { flex: 1; min-height: 0; }
+  #problems { border-top: 1px solid var(--line); background: var(--panel); height: 160px; display: flex; flex-direction: column; }
+  #problems.closed { height: auto; }
+  #problems.closed ul { display: none; }
+  #problems h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; padding: 4px 16px; display: flex; gap: 12px; align-items: baseline; cursor: pointer; }
+  #problems h2 small { text-transform: none; letter-spacing: 0; font-weight: normal; }
+  #problems ul { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; font-size: 13px; }
+  #problems li { display: flex; gap: 8px; padding: 1px 16px; cursor: pointer; align-items: baseline; }
+  #problems li:hover, #problems li:focus-visible { background: var(--line); outline: none; }
+  #problems li .severity { flex: none; width: 1em; text-align: center; }
+  #problems li .position, #problems li .source { flex: none; color: var(--muted); font-size: 12px; }
+  #problems li .message { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #problems li.error .severity { color: var(--error); }
+  #problems li.warning .severity { color: var(--warning); }
+  #problems li.info .severity { color: var(--info); }
+  #problems li.hint .severity { color: var(--hint); }
+  #problems .none { color: var(--muted); padding: 2px 16px; font-size: 12px; }
+  aside { width: 300px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  aside section { padding: 8px 0; overflow: auto; min-height: 0; }
+  #outline-pane { flex: 1 1 35%; }
+  #theme-pane { flex: 1 1 65%; border-top: 1px solid var(--line); }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 16px 8px; display: flex; gap: 12px; align-items: baseline; }
+  aside h2 small { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: normal; }
+  aside h2 .preview { margin-left: auto; opacity: .8; }
+  #themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
+  #themes h3 { font-size: 11px; margin: 0 0 4px; color: var(--muted); }
+  .theme { padding: 2px 8px; margin-bottom: 3px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .theme:hover { background: var(--line); }
+  .theme.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 600; }
+  .theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #outline { list-style: none; margin: 0; padding: 0; }
   #outline li { padding: 3px 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #outline li:hover { background: var(--line); }
   #outline span { color: var(--muted); font-size: 12px; }
   footer { padding: 4px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; gap: 16px; }
-  .cm-editor { height: 100%; background: var(--bg); color: var(--fg); }
+  .cm-editor { height: 100%; }
   .cm-editor.cm-focused { outline: none; }
   .cm-scroller { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 13px; }
-  .cm-gutters { background: var(--panel); color: var(--muted); border-right: 1px solid var(--line); }
-  .cm-activeLine, .cm-activeLineGutter { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-  .cm-cursor { border-left-color: var(--fg); }
-  .cm-xq-occurrence { background: var(--mark); border-radius: 2px; }
-  @media (max-width: 640px) { aside { display: none; } }
+  .cm-xq-occurrence { background: rgba(127, 127, 127, .3); border-radius: 2px; }   /* readable on any theme: the page's own themes say it with --mark */
+  /* on a narrow screen, the outline and the columns of themes are left out: the chooser of themes is the list of the header, which wraps under the title */
+  @media (max-width: 640px) {
+    aside { display: none; }
+    header { padding: 8px 12px; }
+    header h1 { flex: 1 1 auto; min-width: 0; font-size: 15px; }
+    header select, header select + select, #theme-select { display: inline-block; margin-left: 0; flex: 1 1 130px; min-width: 0; max-width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -50,14 +84,27 @@
   <img src="basex.svg" alt="BaseX">
   <h1>XQuery editor prototype</h1>
   <select id="sample" aria-label="Sample"></select>
+  <select id="theme-select" aria-label="Theme"></select>
 </header>
 <main>
-  <div id="editor"></div>
-  <aside><h2>Outline</h2><ul id="outline"></ul></aside>
+  <div id="work">
+    <div id="editor"></div>
+    <section id="problems">
+      <h2 id="problems-title" role="button" tabindex="0" aria-expanded="true">Problems <small id="problems-count"></small></h2>
+      <ul id="problems-list" aria-label="Problems"></ul>
+    </section>
+  </div>
+  <aside>
+    <section id="outline-pane"><h2>Outline</h2><ul id="outline"></ul></section>
+    <section id="theme-pane">
+      <h2>Theme <small>active: <b id="theme-active"></b></small> <small class="preview">preview: <span id="theme-preview"></span></small></h2>
+      <div id="themes" role="listbox" aria-label="Themes"></div>
+    </section>
+  </aside>
 </main>
 <footer>
   <span id="status"></span>
-  <span>F12 or Ctrl-click: go to definition. Ctrl-Space: completion. Hover on a call, or type its arguments: signature.</span>
+  <span>F12 or Ctrl-click: go to definition. Ctrl-Space: completion. Hover on a call, or type its arguments: signature. Themes: hover to look, click to keep. Problems: click to select.</span>
 </footer>
 <script src="main.js"></script>
 </body>

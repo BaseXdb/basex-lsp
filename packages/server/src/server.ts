@@ -51,15 +51,20 @@ connection.onInitialize(params => {
   };
 });
 
+/** The severity of the diagnostics of unused code, by the setting `basex.unusedCode.severity`: a hint is not listed in the Problems view of VS Code. */
+const UNUSED_SEVERITIES = { hint: DiagnosticSeverity.Hint, information: DiagnosticSeverity.Information, warning: DiagnosticSeverity.Warning };
+let unusedSeverity: DiagnosticSeverity = UNUSED_SEVERITIES.hint;
+
 async function loadSettings() {
   if (!configurable) return;
   try {
     const settings = await connection.workspace.getConfiguration('basex');
     repository = settings?.repository || process.env.BASEX_REPOPATH || undefined;
+    unusedSeverity = UNUSED_SEVERITIES[settings?.unusedCode?.severity as keyof typeof UNUSED_SEVERITIES] ?? UNUSED_SEVERITIES.hint;
   } catch {
     // keep what there is
   }
-  documents.all().forEach(validate);   // which modules are found depends on the repository
+  documents.all().forEach(validate);   // which modules are found depends on the repository, and how unused code is marked on the severity
 }
 
 connection.onInitialized(loadSettings);
@@ -294,7 +299,7 @@ function validate(document: TextDocument) {
       ...analysis.warnings.map(w => ({
         range: rangeOf(document, w.begin, w.end),
         message: w.message,
-        severity: w.severity === 'hint' ? DiagnosticSeverity.Hint : DiagnosticSeverity.Warning,
+        severity: w.unnecessary ? unusedSeverity : w.severity === 'hint' ? DiagnosticSeverity.Hint : DiagnosticSeverity.Warning,
         tags: w.unnecessary ? [DiagnosticTag.Unnecessary] : undefined,
         code: w.code,
         source: 'xquery',
