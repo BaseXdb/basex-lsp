@@ -36,16 +36,26 @@ test('colours: a mark per token, with the class of the highlight style of the ed
     }
     return found;
   };
-  const plain = classes(stateOf('let $x := "a" return $x'));
+  /** A state without any highlight style, for the classes of the tokens alone. */
+  const bare = (doc: string) => EditorState.create({ doc, extensions: [xquery({ defaultStyle: false })] });
+  const plain = classes(bare('let $x := "a" return $x'));
   assert.deepEqual(plain.map(([text, cls]) => [text, cls]), [
     ['let', 'cm-xq-keyword'], ['$x', 'cm-xq-variable'], [':=', 'cm-xq-operator'], ['"a"', 'cm-xq-string'], ['return', 'cm-xq-keyword'], ['$x', 'cm-xq-variable'],
   ]);
   const styled = classes(stateOf('let $x := 1 return $x', syntaxHighlighting(defaultHighlightStyle)));
   assert.ok(styled[0][1].startsWith('cm-xq-keyword ') && styled[0][1].length > 'cm-xq-keyword '.length, 'the class of the style is added');
   // the delimiters of tags have a class of their own
-  assert.deepEqual(classes(stateOf('<a/>')).filter(c => c[1].includes('macro')), [['<', 'cm-xq-macro'], ['/>', 'cm-xq-macro']]);
+  assert.deepEqual(classes(bare('<a/>')).filter(c => c[1].includes('macro')), [['<', 'cm-xq-macro'], ['/>', 'cm-xq-macro']]);
   // a keyword that is used as a name is no keyword
-  assert.deepEqual(classes(stateOf('let $return := 1 return $return')).map(c => c[1]).filter(c => c === 'cm-xq-keyword'), ['cm-xq-keyword', 'cm-xq-keyword']);
+  assert.deepEqual(classes(bare('let $return := 1 return $return')).map(c => c[1]).filter(c => c === 'cm-xq-keyword'), ['cm-xq-keyword', 'cm-xq-keyword']);
+  // colours out of the box: the default style of CodeMirror, as a fallback, so that a style of the editor wins
+  const keywordClass = (state: EditorState) => classes(state)[0][1];
+  const defaulted = keywordClass(stateOf('let $x := 1 return $x'));
+  assert.ok(defaulted.startsWith('cm-xq-keyword ') && defaulted.length > 'cm-xq-keyword '.length, 'the default style colours the keyword');
+  const own = syntaxHighlighting(HighlightStyle.define([{ tag: tags.keyword, color: 'red' }]));
+  const hosted = keywordClass(stateOf('let $x := 1 return $x', own));
+  assert.ok(hosted.startsWith('cm-xq-keyword ') && hosted !== defaulted, 'the style of the editor is used instead, not both');
+  assert.equal(keywordClass(bare('let $x := 1 return $x')), 'cm-xq-keyword', 'and the default can be left out');
 });
 
 test('errors are marked; an ambiguity of the grammar is only an information', () => {

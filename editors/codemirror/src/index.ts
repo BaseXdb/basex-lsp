@@ -1,4 +1,4 @@
-import { LanguageSupport, type Language } from '@codemirror/language';
+import { defaultHighlightStyle, LanguageSupport, syntaxHighlighting, type Language } from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
 import { analysisField } from './analysis.ts';
 import { completion, completionSource } from './completion.ts';
@@ -13,6 +13,11 @@ import { signatureHelp } from './signature.ts';
 
 /** The features of the language support; all are on by default. */
 export interface XQueryConfig {
+  /**
+   * Colours the tokens with the default highlight style of CodeMirror, where the editor has no style of its own: a style that the
+   * editor adds (or that `basicSetup` brings, as a fallback as well) is used instead. Without a style, there are only the classes `cm-xq-<type>`.
+   */
+  defaultStyle?: boolean;
   /** Marks syntax errors (needs the extension of `@codemirror/lint` to show them, e.g. in the gutter). */
   lint?: boolean;
   /** Proposes variables, functions and keywords (needs `autocompletion()` of `@codemirror/autocomplete`). */
@@ -53,6 +58,7 @@ export const xqueryLanguage: Language = createLanguage();
  */
 export function xquery(config: XQueryConfig = {}): LanguageSupport {
   const extensions: Extension[] = [highlighting, folding, closers(), indentation];
+  if (config.defaultStyle !== false) extensions.push(syntaxHighlighting(defaultHighlightStyle, { fallback: true }));
   if (config.lint !== false) extensions.push(lint);
   if (config.completion !== false) extensions.push(completion, xqueryLanguage.data.of({ autocomplete: completionSource }));
   if (config.hover !== false) extensions.push(hover);
