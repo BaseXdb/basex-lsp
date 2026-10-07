@@ -9,6 +9,8 @@ import { diagnosticCount, forEachDiagnostic, lintGutter, type Diagnostic } from 
 import { basicSetup } from 'codemirror';
 import { xquery, xqueryOutline } from '@basex/codemirror-lang-xquery';
 import { samples } from './samples.ts';
+import csvFunctions from './samples/csv-functions.txt';
+import { xmlMarkdown } from './xml-markdown.ts';
 import { themes, type Theme } from './themes.ts';
 
 const outline = document.getElementById('outline') as HTMLUListElement;
@@ -32,7 +34,8 @@ const panels = ViewPlugin.fromClass(class {
       item.onclick = () => { view.dispatch({ selection: { anchor: d.nameBegin, head: d.nameEnd }, scrollIntoView: true }); view.focus(); };
       return item;
     }));
-    status.textContent = `${declarations.length} declarations, ${diagnosticCount(view.state)} marks`;
+    // without the analysis of a whole XQuery document, there is nothing to count, and "0" would say that the text is in order
+    status.textContent = current.analysis ? `${declarations.length} declarations, ${diagnosticCount(view.state)} marks` : 'colours only: no analysis in this language';
   }
 });
 
@@ -97,14 +100,51 @@ system.addEventListener('change', follow);
 const theme = new Compartment();
 let selected: Theme = themes.find(t => t.name === remembered()) ?? themes.find(t => t.name === (system.matches ? 'BaseX dark' : 'BaseX light'))!;
 
+/**
+ * The languages of the page: XQuery, with all that the package does for it, and xml-markdown, XML whose text is Markdown, with XQuery in
+ * the fenced blocks: it shows the colours of `xqueryEmbedded()`, nested in the Markdown, nested in the XML (the other features are those of a whole XQuery document).
+ */
+const THEMES_HINT = 'Themes: hover to look, click to keep.';
+const languages = [
+  {
+    name: 'XQuery', extensions: () => [xquery(), lintGutter()], samples, analysis: true,
+    hint: `F12 or Ctrl-click: go to definition. Ctrl-Space: completion. Hover on a call, or type its arguments: signature. Problems: click to select. ${THEMES_HINT}`,
+  },
+  {
+    // the fenced blocks are coloured by the tokens of the parser: errors, outline, completion and the rest belong to a whole document
+    name: 'XML + Markdown, with XQuery nested', extensions: () => [xmlMarkdown()], samples: [{ name: 'BaseX wiki: CSV Functions', text: csvFunctions }], analysis: false,
+    hint: `XQuery in the fenced blocks, nested in Markdown, nested in XML: colours only; errors, outline and completion are those of the language XQuery. ${THEMES_HINT}`,
+  },
+];
+const LANGUAGE = 'basex-playground-language';
+const rememberedLanguage = () => { try { return Number(localStorage.getItem(LANGUAGE)); } catch { return 0; } };
+let current = languages[rememberedLanguage()] ?? languages[0];
+const language = new Compartment();
+
 const view = new EditorView({
   parent: document.getElementById('editor')!,
-  state: EditorState.create({ doc: samples[0].text, extensions: [basicSetup, theme.of(selected.extension), xquery(), lintGutter(), panels, problems] }),
+  state: EditorState.create({ doc: current.samples[0].text, extensions: [basicSetup, theme.of(selected.extension), language.of(current.extensions()), panels, problems] }),
 });
 
 const select = document.getElementById('sample') as HTMLSelectElement;
-for (const sample of samples) select.add(new Option(sample.name));
-select.onchange = () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: samples[select.selectedIndex].text } });
+const chooser = document.getElementById('language') as HTMLSelectElement;
+const hint = document.getElementById('hint') as HTMLElement;
+for (const l of languages) chooser.add(new Option(l.name));
+chooser.value = current.name;
+
+/** Fills the list of samples of the language, and puts the first into the editor if the language has changed. */
+function chooseLanguage(l: typeof current, replace: boolean) {
+  current = l;
+  hint.textContent = l.hint;
+  document.body.classList.toggle('colours-only', !l.analysis);   // the panes of the analysis are left out where there is none
+  select.replaceChildren(...l.samples.map(sample => new Option(sample.name)));
+  if (!replace) return;
+  view.dispatch({ effects: language.reconfigure(l.extensions()), changes: { from: 0, to: view.state.doc.length, insert: l.samples[0].text } });
+  try { localStorage.setItem(LANGUAGE, String(languages.indexOf(l))); } catch { /* the choice is only not kept */ }
+}
+chooseLanguage(current, false);
+chooser.onchange = () => chooseLanguage(languages[chooser.selectedIndex], true);
+select.onchange = () => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: current.samples[select.selectedIndex].text } });
 
 /** The chooser of themes: a light and a dark column; hovering shows a theme in the editor, a click keeps it, the arrow keys move. */
 const pane = document.getElementById('themes') as HTMLElement;

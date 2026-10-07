@@ -298,3 +298,9 @@ test('variables: a use belongs to the visible declaration that started last, whe
   assert.deepEqual(found.slice(0, 50), Array.from({ length: 50 }, (_, i) => many.indexOf(`$a`, many.indexOf(`local:f${i}(`))));
   assert.equal(found[50], null);   // behind them all: no scope
 });
+
+test('tokenize is the tokens of analyze, from the parse alone', () => {
+  for (const text of [
+    'let $x := 1 return $x', '(: a\nmulti-line comment :) 1', '"a\nb", <a b="{ $x }">text &amp; { 1 }</a>', 'declare namespace p = "urn:p";\np:f(), Q{urn:x}g(1)', 'for $x in (1, 2 return', '', '  \n ',
+  ]) assert.deepEqual(tokenize(text), analyze(text).tokens, JSON.stringify(text));
+});

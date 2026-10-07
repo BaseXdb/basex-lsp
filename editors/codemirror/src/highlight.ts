@@ -6,7 +6,7 @@ import { tokenTypes, type TokenType } from '@basex/core';
 import { analysisField, analysisOf } from './analysis.ts';
 
 /** The Lezer tags of the token types, so that the colours come from the highlight style of the editor, whatever it is. */
-const TAGS: Record<TokenType, Tag> = {
+export const TAGS: Record<TokenType, Tag> = {
   keyword: tags.keyword, string: tags.string, number: tags.number, operator: tags.operator, comment: tags.comment,
   regexp: tags.regexp, decorator: tags.annotation, variable: tags.variableName, function: tags.function(tags.variableName),
   method: tags.function(tags.propertyName), parameter: tags.local(tags.variableName), namespace: tags.namespace,

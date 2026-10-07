@@ -1,0 +1,87 @@
+<div data-user="basex-cg" data-dateTime="2024-06-04T13:38:11.369Z">
+<p>This module contains a single function to parse CSV input. [CSV](https://en.wikipedia.org/wiki/Comma-separated_values) (comma-separated values) is a popular format for tabular data, exported e.g. from Excel.</p>
+
+# Conventions
+
+<p>All functions and errors in this module are assigned to the `http://basex.org/modules/csv` namespace, which is statically bound to the `csv` prefix. </p>
+
+## Conversion Formats
+
+### XQuery
+
+<p>With the `xquery` format, CSV records are converted to a sequence of arrays:</p>
+
+* The resulting value will be a map with a `records` entry and an optional `names` entry.
+* Records are organized as a sequence of arrays. An array contains the entries of a single record.
+* The `names` entry contains an array with the column names. It is generated if the `header` option is set to `true`.
+
+<p>The CSV map can e.g. be accessed as follows:</p>
+
+* `$csv?records[5]` returns all entries of the 5th record (row)
+* `$csv?records?(2)` returns all entries of the 2nd field (column)
+* Return enumerated strings for all records:
+
+```xquery
+for $record at $pos in $csv?records
+return $pos || ". " || string-join($record?*, ', ')
+```
+
+<p>The resulting representation consumes less memory than XML-based formats, and values can be directly accessed without conversion. Thus, it is recommendable for very large inputs and for efficient ad-hoc processing.</p>
+
+# Functions
+
+<function name="csv:parse" type="item()?">
+  <param name="value" type="xs:string?"/>
+  <param name="options" type="map(*)?" default="{}"/>
+  <summary>Converts the CSV `$value` to an XQuery value. The `$options` argument can be used to control the way the input is converted.</summary>
+  <error name="parse"/>
+</function>
+
+# Examples
+
+**Example 1:** Converts CSV data to XML, interpreting the first row as table header:
+
+**Input** `addressbook.csv`:
+```xml
+Name,First_Name,Address,City
+Huber,Sepp,Hauptstraße 13,93547 Hintertupfing
+```
+
+**Query:**
+```xquery
+let $text := file:read-text('addressbook.csv')
+return csv:parse($text, { 'header': true() })
+```
+
+**Example 2:** Convert CSV data to XQuery and returns distinct column values:
+
+**Query:**
+```xquery
+let $text := ``[Name,City
+Jack,Chicago
+Jack,Washington
+John,New York
+]``
+let $options := { 'format': 'xquery', 'header': true() }
+let $csv := csv:parse($text, $options)
+return (
+  'Distinct values:',
+  let $records := $csv('records')
+  for $name at $pos in $csv('names')?*
+  let $values := $records?($pos)
+  return (
+    '* ' || $name || ': ' || string-join(distinct-values($values), ', ')
+  )
+)
+```
+
+<errors>
+  <error name="parse">The input cannot be parsed.</error>
+</errors>
+
+<changes>
+  <change version="11.0" type="Added">[Options](#): `skip-empty` option.</change>
+  <change version="9.4" type="Added">[csv:doc](#)</change>
+  <change version="7.7.2" type="Added">New module added.</change>
+</changes>
+</div>

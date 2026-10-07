@@ -27,8 +27,8 @@ for (const file of ['index.js', 'index.cjs', 'index.d.ts']) {
 test('the bundles load, as an ES module and as CommonJS, and offer the same', async () => {
   const esm = await import(pathToFileURL(`${folder}/dist/index.js`).href);
   const cjs = createRequire(import.meta.url)(`../${folder}/dist/index.cjs`);
-  assert.deepEqual(Object.keys(esm).sort(), ['xquery', 'xqueryLanguage', 'xqueryOutline']);
-  assert.deepEqual(Object.keys(cjs).sort(), ['xquery', 'xqueryLanguage', 'xqueryOutline']);
+  assert.deepEqual(Object.keys(esm).sort(), ['xquery', 'xqueryEmbedded', 'xqueryLanguage', 'xqueryOutline']);
+  assert.deepEqual(Object.keys(cjs).sort(), ['xquery', 'xqueryEmbedded', 'xqueryLanguage', 'xqueryOutline']);
   assert.equal(esm.xquery().language, esm.xqueryLanguage);
   assert.equal(cjs.xqueryLanguage.name, 'xquery');
 });

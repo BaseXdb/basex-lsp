@@ -49,6 +49,25 @@ xquery({ lint: false, completion: true, hover: true, signatureHelp: true, naviga
 `xqueryOutline(state)` returns the declarations of the prolog (functions, variables, namespaces, ...) with the extent of their names, for an
 outline panel, from the analysis that the extension has already made.
 
+## XQuery inside of another language
+
+`xqueryEmbedded()` is XQuery for a nested use, such as the fenced blocks of Markdown, or Markdown in XML pages. Register it as the
+language of a code block:
+
+```js
+import { markdown } from '@codemirror/lang-markdown';
+import { LanguageDescription } from '@codemirror/language';
+import { xqueryEmbedded } from '@basex/codemirror-lang-xquery';
+
+markdown({ codeLanguages: [LanguageDescription.of({ name: 'XQuery', alias: ['xquery', 'xq'], support: xqueryEmbedded() })] })
+```
+
+The nested text is parsed by the REx parser, and the tokens become a shallow Lezer tree with the same highlight tags as in `xquery()`, so
+that the colours come from the highlight style of the editor, and `highlightTree` works for static highlighting as well. It works on the
+ranges that the mixed parser hands over (a block in a quotation is one text of several ranges), and the language data (comments, closers)
+is that of XQuery. It offers no errors, completion or hover: those belong to the whole-document `xquery()`, which an ordinary editor
+uses, and which does not analyze anything twice for it.
+
 ## Colours
 
 The default style is added as `syntaxHighlighting(defaultHighlightStyle, { fallback: true })`: a style that you add is used instead, and

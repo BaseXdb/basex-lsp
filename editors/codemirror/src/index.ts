@@ -6,6 +6,7 @@ import { closers, indentation } from './editing.ts';
 import { folding } from './fold.ts';
 import { highlighting } from './highlight.ts';
 import { hover } from './hover.ts';
+import { createEmbedded } from './embedded.ts';
 import { createLanguage } from './language.ts';
 import { lint } from './lint.ts';
 import { navigation } from './navigation.ts';
@@ -45,6 +46,16 @@ export interface XQueryDeclaration {
 export function xqueryOutline(state: EditorState): XQueryDeclaration[] {
   const analysis = state.field(analysisField, false);
   return analysis ? analysis.declarations.map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
+}
+
+/**
+ * XQuery for use inside of another language, such as the fenced blocks of Markdown: register it as the language of a code block, for
+ * example in `markdown({ codeLanguages: [LanguageDescription.of({ name: 'XQuery', alias: ['xquery'], support: xqueryEmbedded() })] })`.
+ * The tokens get their colours from the highlight style of the editor, as with `xquery()`, from a shallow tree of the REx parser; the
+ * other features of `xquery()` (errors, completion, hover, ...) are not part of it, as they work on a whole document.
+ */
+export function xqueryEmbedded(): LanguageSupport {
+  return createEmbedded();
 }
 
 /** The XQuery language: its data (comment syntax, brackets) for the extensions that ask for it. */

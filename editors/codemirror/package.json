@@ -2,7 +2,13 @@
   "name": "@basex/codemirror-lang-xquery",
   "version": "0.1.0-SNAPSHOT",
   "description": "BaseX XQuery language pack for CodeMirror 6: colours, errors, folding, completion, hover and signature help for the XQuery dialect of BaseX, from a REx parser",
-  "keywords": ["codemirror", "xquery", "basex", "language", "editor"],
+  "keywords": [
+    "codemirror",
+    "xquery",
+    "basex",
+    "language",
+    "editor"
+  ],
   "license": "BSD-3-Clause AND Apache-2.0",
   "repository": {
     "type": "git",
@@ -38,6 +44,8 @@
   "devDependencies": {
     "@basex/core": "*",
     "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/lang-xml": "^6.1.0",
     "@codemirror/language": "^6.12.4",
     "@codemirror/lint": "^6.9.7",
     "@codemirror/state": "^6.7.6",

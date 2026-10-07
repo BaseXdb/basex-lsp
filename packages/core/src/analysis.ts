@@ -147,27 +147,17 @@ function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): Foldi
   return [...ranges.values()].sort((a, b) => a.startLine - b.startLine);
 }
 
-/** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
-export function analyze(text: string): Analysis {
-  const lineStarts = lineStartsOf(text);
-  const { classifier, errors } = parse(text, lineStarts);
-  const { declarations, occurrences, folds: nodes } = classifier;
-  const out: Token[] = [];
-  let line = 0;
+/** A piece of a text with a colour: the extent, and the type of the token (or comment) that it is. */
+export interface Span { begin: number; end: number; type: TokenType }
 
-  const emit = (begin: number, end: number, type: TokenType) => {   // one token per line
-    for (let s = begin; s < end;) {
-      while (line + 1 < lineStarts.length && lineStarts[line + 1] <= s) line++;
-      const next = line + 1 < lineStarts.length ? lineStarts[line + 1] : text.length;
-      let e = Math.min(end, next);
-      while (e > s && (text[e - 1] === '\n' || text[e - 1] === '\r')) e--;   // without the line end
-      if (e > s) out.push({ line, start: s - lineStarts[line], length: e - s, type });
-      s = next;
-    }
-  };
-
-  let prev = 0, run: { begin: number; end: number; type: TokenType } | undefined;
-  const flush = () => { if (run) emit(run.begin, run.end, run.type); run = undefined; };
+/**
+ * The coloured spans of the text, in its order: the tokens of the classifier that have a type, split into the prefix and the local
+ * part of a name, and the comments that the parser skips (`comment` is told of each); adjacent pieces of a type are one span.
+ */
+function colouredSpans(text: string, classifier: Classifier, comment: (begin: number, end: number) => void = () => {}): Span[] {
+  const spans: Span[] = [];
+  let prev = 0, run: Span | undefined;
+  const flush = () => { if (run) spans.push(run); run = undefined; };
   const add = (begin: number, end: number, type: TokenType) => {   // merge adjacent pieces of one type
     if (run && run.type === type && run.end === begin) run.end = end;
     else { flush(); run = { begin, end, type }; }
@@ -182,7 +172,7 @@ export function analyze(text: string): Analysis {
         else j++;
       } while (depth > 0 && j < to);
       add(i, Math.min(j, to), 'comment');
-      nodes.push({ begin: i, end: Math.min(j, to), kind: 'comment' });
+      comment(i, Math.min(j, to));
       i = j;
     }
   };
@@ -200,10 +190,45 @@ export function analyze(text: string): Analysis {
   }
   comments(prev, text.length);
   flush();
+  return spans;
+}
+
+/** The coloured spans of an XQuery text: what a highlighter needs, without the names, the static errors and the other analysis. */
+export function tokenSpans(text: string): Span[] {
+  return colouredSpans(text, parse(text, lineStartsOf(text)).classifier);
+}
+
+/** The spans as tokens of one line each, as the semantic tokens of LSP have them; the spans are in the order of the text. */
+function lineTokens(text: string, lineStarts: number[], spans: Span[]): Token[] {
+  const out: Token[] = [];
+  let line = 0;
+  for (const { begin, end, type } of spans) {
+    for (let s = begin; s < end;) {
+      while (line + 1 < lineStarts.length && lineStarts[line + 1] <= s) line++;
+      const next = line + 1 < lineStarts.length ? lineStarts[line + 1] : text.length;
+      let e = Math.min(end, next);
+      while (e > s && (text[e - 1] === '\n' || text[e - 1] === '\r')) e--;   // without the line end
+      if (e > s) out.push({ line, start: s - lineStarts[line], length: e - s, type });
+      s = next;
+    }
+  }
+  return out;
+}
+
+/** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
+export function analyze(text: string): Analysis {
+  const lineStarts = lineStartsOf(text);
+  const { classifier, errors } = parse(text, lineStarts);
+  const { declarations, occurrences, folds: nodes } = classifier;
+  const out = lineTokens(text, lineStarts, colouredSpans(text, classifier, (begin, end) => nodes.push({ begin, end, kind: 'comment' })));
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults, classifier.bindings);
   resolve(occurrences, names, hasFnFunction);
   return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
-export const tokenize = (text: string) => analyze(text).tokens;
+/** The tokens of an XQuery text, one per line and colour: what `analyze` has as `tokens`, from the parse alone. */
+export function tokenize(text: string): Token[] {
+  const lineStarts = lineStartsOf(text);
+  return lineTokens(text, lineStarts, colouredSpans(text, parse(text, lineStarts).classifier));
+}

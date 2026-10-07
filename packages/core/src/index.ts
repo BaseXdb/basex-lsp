@@ -1,6 +1,7 @@
 // The public API of the core: what the language server and the editor packages use. Everything else is internal.
 
-export { analyze, tokenize } from './analysis.ts';
+export { analyze, tokenize, tokenSpans } from './analysis.ts';
+export type { Span } from './analysis.ts';
 
 export { tokenTypes } from './model.ts';
 export type {

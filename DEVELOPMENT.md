@@ -56,7 +56,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | File | Role |
 | --- | --- |
 | `index.ts` | the public API |
-| `analysis.ts` | text → `Analysis`: runs the parser, restarts it after errors, adds comments, folds and error messages |
+| `analysis.ts` | text → `Analysis`: runs the parser, restarts it after errors, adds comments, folds and error messages; `tokenSpans` is the coloured spans alone, for highlighters |
 | `classify.ts` | the parser events → token roles, declarations of the prolog, occurrences and scopes of names, imports |
 | `model.ts` | the data types of an analysis (tokens, errors, declarations, occurrences, imports, ...) |
 | `navigate.ts` | name expansion (with the namespaces that direct elements declare for their content), and resolving uses of variables, functions and types to their declarations in a module |
@@ -134,7 +134,7 @@ none. The VS Code Marketplace does not accept `-SNAPSHOT`: publishing pre-releas
 ## Playground
 
 `apps/web` is a page that uses the CodeMirror package: highlighting, errors, folding, completion, hover, signature help,
-occurrences, F12 / Ctrl-click go to definition, an outline and status line from the analysis of the core, a Problems pane below the editor (all diagnostics of every severity in the order of the text, from `forEachDiagnostic`; a click selects what they mark; the pane can be folded), and a chooser of themes
+occurrences, F12 / Ctrl-click go to definition, an outline and status line from the analysis of the core, a Problems pane below the editor (all diagnostics of every severity in the order of the text, from `forEachDiagnostic`; a click selects what they mark; the pane can be folded), a chooser of languages (XQuery, with all its features; and xml-markdown, XML whose text is Markdown, with XQuery nested in its fenced blocks by `xqueryEmbedded()`, as in the pages of the BaseX wiki: `xml-markdown.ts`, with a page of the wiki as sample in `samples/`), and a chooser of themes
 (`themes.ts`: the colours of the page as a light and a dark theme, the default style of CodeMirror, and the themes of `@fsegurai/codemirror-theme-bundle` and `@codemirror/theme-one-dark`;
 hovering shows a theme, a click keeps it, the choice is remembered in the browser; where the column is hidden on a narrow screen, a list in the header does the same). There is no
 server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the page to `apps/web/out/`; open `index.html` there, or serve the folder
@@ -151,6 +151,7 @@ once per change and all features share. One file per feature:
 | --- | --- |
 | `index.ts` | `xquery(config)`, `xqueryLanguage`, `XQueryConfig`: everything that the package exports, defined here, so that `index.d.ts` is self-contained |
 | `language.ts` | the `Language`, its data (comments, brackets), and the flat parser |
+| `embedded.ts` | `xqueryEmbedded()`: the language for a nested use (Markdown blocks): a shallow tree of tokens (`tokenSpans` of the core), for the mixed parsers of Lezer |
 | `highlight.ts` | a mark per token, with the class that the highlight style gives to the Lezer tag of the token type, plus `cm-xq-<type>` |
 | `lint.ts`, `fold.ts` | error marks (an ambiguity as information), folding |
 | `completion.ts`, `hover.ts`, `signature.ts`, `dom.ts` | the features of `help.ts` and `completionsAt` of the core, and the DOM of their tooltips |
