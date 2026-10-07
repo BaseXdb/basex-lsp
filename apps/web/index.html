@@ -54,7 +54,12 @@
   #theme-pane { flex: 1 1 65%; border-top: 1px solid var(--line); }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 16px 8px; display: flex; gap: 12px; align-items: baseline; }
   aside h2 small { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: normal; }
-  aside h2 .preview { margin-left: auto; opacity: .8; }
+  /* the header of the themes keeps its size whatever the names are: one line, the two names share the room and are cut off with an ellipsis,
+     as a header that wraps would move the list under the cursor, and the theme there would change, and the header with it, and so on */
+  #theme-pane h2 { flex-wrap: nowrap; white-space: nowrap; }
+  #theme-pane h2 small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #theme-pane h2 small b { font-weight: 600; }
+  aside h2 .preview { opacity: .8; }
   #themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
   #themes h3 { font-size: 11px; margin: 0 0 4px; color: var(--muted); }
   .theme { padding: 2px 8px; margin-bottom: 3px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

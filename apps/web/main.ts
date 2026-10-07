@@ -113,6 +113,12 @@ const preview = document.getElementById('theme-preview') as HTMLElement;
 const entries = new Map<Theme, HTMLElement>();
 const list = document.getElementById('theme-select') as HTMLSelectElement;   // the chooser where the column is not shown
 
+/** The name of the theme that is only looked at, in the header, where the full name is also the tooltip as it may be cut off. */
+function showPreview(name: string) {
+  preview.textContent = name;
+  preview.parentElement!.title = name ? `preview: ${name}` : '';
+}
+
 function show(t: Theme) { view.dispatch({ effects: theme.reconfigure(t.extension) }); }
 
 function mark() {
@@ -122,7 +128,8 @@ function mark() {
     element.tabIndex = t === selected ? 0 : -1;
   }
   active.textContent = selected.name;
-  preview.textContent = '';
+  active.parentElement!.title = `active: ${selected.name}`;
+  showPreview('');
   list.value = selected.name;
 }
 
@@ -139,14 +146,14 @@ for (const light of [true, false]) {
     element.role = 'option';
     element.tabIndex = t === selected ? 0 : -1;
     element.textContent = t.name;
-    element.onmouseenter = () => { show(t); preview.textContent = t === selected ? '' : t.name; };
+    element.onmouseenter = () => { show(t); showPreview(t === selected ? '' : t.name); };
     element.onclick = () => choose(t);
     element.onkeydown = event => {
       const other = themes.filter(o => o.light !== light);
       const target = event.key === 'ArrowDown' ? group[index + 1] : event.key === 'ArrowUp' ? group[index - 1]
         : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? other[Math.min(index, other.length - 1)] : undefined;
       if (event.key === 'Enter' || event.key === ' ') choose(t);
-      else if (target) { entries.get(target)!.focus(); show(target); preview.textContent = target === selected ? '' : target.name; }
+      else if (target) { entries.get(target)!.focus(); show(target); showPreview(target === selected ? '' : target.name); }
       else return;
       event.preventDefault();
     };
@@ -162,6 +169,6 @@ for (const light of [true, false]) {
   list.append(group);
 }
 list.onchange = () => choose(themes.find(t => t.name === list.value)!);
-pane.onmouseleave = () => { show(selected); preview.textContent = ''; };   // what was only looked at is not kept
-pane.addEventListener('focusout', (event: FocusEvent) => { if (!pane.contains(event.relatedTarget as Node | null)) { show(selected); preview.textContent = ''; } });
+pane.onmouseleave = () => { show(selected); showPreview(''); };   // what was only looked at is not kept
+pane.addEventListener('focusout', (event: FocusEvent) => { if (!pane.contains(event.relatedTarget as Node | null)) { show(selected); showPreview(''); } });
 mark();
