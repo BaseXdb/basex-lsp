@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Compartment, EditorState, RangeSet } from '@codemirror/state';
 import { CompletionContext, type Completion } from '@codemirror/autocomplete';
-import { HighlightStyle, IndentContext, defaultHighlightStyle, foldable, getIndentation, language, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { HighlightStyle, IndentContext, defaultHighlightStyle, foldable, getIndentation, matchBrackets, language, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { xquery, xqueryLanguage, xqueryOutline } from '../src/index.ts';
@@ -21,12 +21,42 @@ function stateOf(marked: string, ...more: any[]) {
   return EditorState.create({ doc: marked.replace('|', ''), selection: { anchor }, extensions: [xquery(), ...more] });
 }
 
-test('the language: a flat tree, and the data that other extensions ask for', () => {
+test('the language: a top node with nodes for what is no code, and the data that other extensions ask for', () => {
   const state = stateOf('let $x := 1 return $x');
   assert.equal(state.facet(language), xqueryLanguage);
   assert.equal(syntaxTree(state).type.name, 'XQuery');
   assert.deepEqual(state.languageDataAt<any>('commentTokens', 0)[0].block, { open: '(:', close: ':)' });
   assert.ok(state.languageDataAt<any>('closeBrackets', 0)[0].brackets.includes('`'));
+});
+
+test('bracket matching: brackets in strings, comments and character data are not those of the code', () => {
+  /** The partner of the bracket after the cursor, as the offset of its start, or `null`. */
+  const partner = (marked: string) => {
+    const state = stateOf(marked), m = matchBrackets(state, state.selection.main.head, 1);
+    return m?.end ? m.end.from : null;
+  };
+  assert.equal(partner('|(1)'), 2);
+  assert.equal(partner('|(1 + "(" + 2)'), 12);   // not the one in the string
+  assert.equal(partner('|(1 + ")" + 2)'), 12);
+  assert.equal(partner('|(1 (: ) :) + 2)'), 14);   // nor the one in a comment
+  assert.equal(partner("|(1 + '(' + 2)"), 12);
+  assert.equal(partner('|(1 + `(` + 2)'), 12);   // a string template
+  assert.equal(partner('|(``[(]`` , 2)'), 12);   // a string constructor
+  assert.equal(partner('|(<a>)</a>, 2)'), 12);   // character data
+  assert.equal(partner('|(<a b="(">c</a>)'), 15);   // an attribute value
+  // from inside: a bracket in a string is matched with one in the same string only, and one in a comment with the comment, not its delimiters
+  assert.equal(partner('"|(1)"'), 3);
+  assert.equal(partner('(: |( ) :)'), 5);
+  assert.equal(partner('(: |( :)'), null);
+  assert.equal(partner('(: |( :) (1)'), null);
+  assert.equal(partner('|(<!-- ( (: ) ) -->, 2)'), 21);   // XML comments are one comment
+  assert.equal(partner('<!-- |( (: ) ) -->'), 12);
+  assert.equal(partner('(: <!-- :) |(1)'), 13);   // and no comment in an XQuery comment
+  // the size limit of the analysis also holds for the tree
+  const small = EditorState.create({ doc: '(1 + "(" + 2)', extensions: [xquery({ maxAnalysisLength: 5 })] });
+  assert.equal(syntaxTree(small).length, 13);
+  assert.equal(syntaxTree(small).topNode.firstChild, null);
+  assert.equal(partner('(: a (: |( :) ) :)'), 13);   // nested comments: the delimiter of the inner one is no partner
 });
 
 test('colours: a mark per token, with the class of the highlight style of the editor', () => {

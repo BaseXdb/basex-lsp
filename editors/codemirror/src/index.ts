@@ -84,12 +84,13 @@ export const xqueryLanguage: Language = createLanguage();
  * those declared in the document, closers for `(:` and the like.
  */
 export function xquery(config: XQueryConfig = {}): LanguageSupport {
-  const extensions: Extension[] = [analysisLimit.of(config.maxAnalysisLength ?? DEFAULT_LIMIT), highlighting, folding, closers(), indentation];
+  const limit = config.maxAnalysisLength ?? DEFAULT_LIMIT, xq = limit === DEFAULT_LIMIT ? xqueryLanguage : createLanguage(limit);   // its tree is made by the analysis
+  const extensions: Extension[] = [analysisLimit.of(limit), highlighting, folding, closers(), indentation];
   if (config.defaultStyle !== false) extensions.push(syntaxHighlighting(defaultHighlightStyle, { fallback: true }));
   if (config.lint !== false) extensions.push(lint);
-  if (config.completion !== false) extensions.push(completion, xqueryLanguage.data.of({ autocomplete: completionSource }));
+  if (config.completion !== false) extensions.push(completion, xq.data.of({ autocomplete: completionSource }));
   if (config.hover !== false) extensions.push(hover);
   if (config.signatureHelp !== false) extensions.push(signatureHelp);
   if (config.navigation !== false) extensions.push(navigation);
-  return new LanguageSupport(xqueryLanguage, extensions);
+  return new LanguageSupport(xq, extensions);
 }

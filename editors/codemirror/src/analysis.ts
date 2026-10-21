@@ -7,12 +7,20 @@ export const DEFAULT_LIMIT = 1_000_000;
 /** The length from which a document is not analyzed (set by `xquery()`). */
 export const analysisLimit = Facet.define<number, number>({ combine: values => values.length ? Math.min(...values) : DEFAULT_LIMIT });
 
+let last: { text: string; analysis: Analysis } | undefined;
+
+/** The analysis of a text, the last one kept: the syntax tree (see `language.ts`) is made from the same analysis as the features use, not another one. */
+export function analyzeText(text: string): Analysis {
+  if (last?.text !== text) last = { text, analysis: analyze(text) };
+  return last.analysis;
+}
+
 const skipped = new WeakSet<Analysis>();   // the analyses that are none, for a document that is too long
 let nothing: Analysis | undefined;
 
 /** The analysis of a document, or an empty one, which the features take for a text without anything to say, if it is longer than the limit. */
 function analyzeDocument(doc: Text, limit: number): Analysis {
-  if (doc.length <= limit) return analyze(doc.toString());
+  if (doc.length <= limit) return analyzeText(doc.toString());
   nothing ??= analyze('');
   skipped.add(nothing);
   return nothing;

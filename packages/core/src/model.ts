@@ -3,6 +3,8 @@
  * text, except where lines and columns are said.
  */
 
+import type { Span } from './analysis.ts';
+
 /** Standard LSP semantic token types only, so any client can map them. */
 export const tokenTypes = [
   'keyword', 'string', 'number', 'operator', 'comment', 'regexp', 'decorator',
@@ -76,6 +78,7 @@ export interface Names {
 /** The analysis of a module. */
 export interface Analysis {
   tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
+  spans: Span[];   // the coloured spans of the text, in its order, in offsets: what `tokens` has by line, with comments in their whole (they nest)
   text: [number, number][];   // the extents of character data in direct constructors, which is not code
   occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
   imports: Import[];           // the module imports

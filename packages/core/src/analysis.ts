@@ -219,11 +219,12 @@ export function analyze(text: string): Analysis {
   const lineStarts = lineStartsOf(text);
   const { classifier, errors } = parse(text, lineStarts);
   const { declarations, occurrences, folds: nodes } = classifier;
-  const out = lineTokens(text, lineStarts, colouredSpans(text, classifier, (begin, end) => nodes.push({ begin, end, kind: 'comment' })));
+  const spans = colouredSpans(text, classifier, (begin, end) => nodes.push({ begin, end, kind: 'comment' }));
+  const out = lineTokens(text, lineStarts, spans);
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults, classifier.bindings);
   resolve(occurrences, names, hasFnFunction);
-  return { tokens: out, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
+  return { tokens: out, spans, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
 /** The tokens of an XQuery text, one per line and colour: what `analyze` has as `tokens`, from the parse alone. */
