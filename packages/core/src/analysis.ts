@@ -17,7 +17,6 @@ const NOISE = new Set(['S', "'(:'", "':)'", 'CommentContents']);
 
 function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string, consumed: number): ParseError | undefined {
   const begin = e.getBegin(), end = e.getEnd();
-  if (e.isAmbiguousInput()) return { begin, end, message: 'Ambiguous in the grammar: this may be valid XQuery that the parser cannot read unambiguously', ambiguous: true };
 
   const tokens = parser.getExpectedTokenSet(e);
   const expected = [...new Set(tokens.filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];

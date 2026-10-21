@@ -14,5 +14,5 @@ if (mode === 'update') {
   writeFileSync(grammar, await res.text());
 } else if (mode !== 'generate') throw new Error(`unknown mode: ${mode}`);
 
-execFileSync(process.env.REX ?? 'rex', ['-glalr', '1', '-tree', '-typescript', '-name', 'XQuery', `../../../../${grammar}`],
+execFileSync(process.env.REX ?? 'rex', ['-glalr', '1', '-ambiguity', 'shift', '-tree', '-typescript', '-name', 'XQuery', `../../../../${grammar}`],
   { cwd: 'packages/core/src/parser', stdio: 'inherit' });

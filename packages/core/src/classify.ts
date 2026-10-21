@@ -211,6 +211,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     if (input !== undefined) this.input = input;
   }
 
+  ambiguity(_begin: number, _end: number): void {}   // the parser has resolved it: nothing to do
+
   terminal(name: string, begin: number, end: number): void {
     // a name token may be claimed by its parent directly, e.g. a URIQualifiedName in a function name
     this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: this.token(name, begin, end).type === 'name' });

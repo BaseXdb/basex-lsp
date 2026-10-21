@@ -257,15 +257,10 @@ test('hint values have their character references decoded, but keep the source r
   assert.deepEqual(hints.map(h => h.namespace), ['urn:a&b', 'urn:a&b', 'urn:a&b']);
 });
 
-test('an ambiguity of the grammar is marked once, and counts as the first error', () => {
-  const ambiguous = analyze('element div { 1 }').errors;
-  assert.equal(ambiguous.length, 1);
-  assert.equal(ambiguous[0].ambiguous, true);
-  assert.equal(analyze('let $x := element foo { 1 } return $x').errors.length, 0);
-  // an error right behind an ambiguity is suppressed, like one behind any error; a later one is reported
+test('what the grammar leaves ambiguous is resolved, and no error', () => {
+  assert.equal(analyze('element div { 1 }').errors.length, 0);
+  assert.deepEqual(show('element div { 1 }'), ['keyword:element', 'class:div', 'number:1']);   // the name, not the operator
   assert.equal(analyze('(element div { 1 }, 2 3)').errors.length, 1);
-  const later = analyze('(element div { 1 })\n\n\n(2 3)').errors;
-  assert.deepEqual(later.map(e => e.ambiguous === true), [true, false]);
 });
 
 test('the delimiters of tags, CDATA sections and processing instructions are macros, and an operator that is spelled so is not', () => {

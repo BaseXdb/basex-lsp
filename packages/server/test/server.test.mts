@@ -444,16 +444,13 @@ test('the repository can be configured: by the client setting, which is read aga
   }
 });
 
-test('an ambiguity of the grammar is shown as a hint, and a syntax error as an error', async () => {
+test('a syntax error is shown as an error', async () => {
   const s = start();
   try {
     await s.request('initialize', { processId: null, rootUri: null, capabilities: {} });
     s.send({ method: 'initialized', params: {} });
     const uri = 'file:///h.xq';
-    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'element div { 1 }' } } });
-    const hint = await s.notification('textDocument/publishDiagnostics');
-    assert.deepEqual(hint.diagnostics.map((d: any) => [d.severity, d.code]), [[4, 'ambiguous-input']]);   // DiagnosticSeverity.Hint
-    s.send({ method: 'textDocument/didChange', params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: '1 2' }] } });
+    s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: '1 2' } } });
     const error = await s.notification('textDocument/publishDiagnostics');
     assert.deepEqual(error.diagnostics.map((d: any) => [d.severity, d.code]), [[1, 'XPST0003']]);
   } finally {

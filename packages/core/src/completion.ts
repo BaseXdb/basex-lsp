@@ -33,7 +33,7 @@ const SUB = String.fromCharCode(26);   // no token starts with it: the lexer fai
  * `import`, `order`) is read as a name, and the state after it knows nothing of the keywords that may follow, so nothing is told then.
  */
 export function expectedTokens(prefix: string): Set<string> | undefined {
-  const parser = new XQuery.Parser(prefix + SUB, { reset() {}, terminal() {}, nonterminal() {} });
+  const parser = new XQuery.Parser(prefix + SUB, { reset() {}, terminal() {}, nonterminal() {}, ambiguity() {} });
   try {
     parser.parse_Module();
   } catch (e) {

@@ -81,7 +81,7 @@ export function renameAt(analysis: Analysis, offset: number, name: string): Rena
   const declaration = declarationAt(analysis, offset);
   if (declaration < 0) return undefined;
   if (!NCNAME.test(name)) return { error: `Not a valid name: ${name}` };
-  if (analysis.errors.some(e => !e.ambiguous)) return { error: 'The module has syntax errors: not every use of the name may be known.' };
+  if (analysis.errors.length > 0) return { error: 'The module has syntax errors: not every use of the name may be known.' };
   const error = conflict(analysis, declaration, name);
   if (error) return { error };
 

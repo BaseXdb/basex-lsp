@@ -26,7 +26,7 @@ text → parser (REx, GLALR) → events → classifier → analysis → LSP feat
 - **Comments** are not reported by the parser and are recovered from the gaps between tokens.
 - **After a syntax error** the parser is restarted at the error position, or behind the offending token, so the rest of
   the file stays highlighted. Only the first error is always reported; later ones only after a few lines were parsed
-  successfully (`RESYNC_LINES` in `packages/core/src/analysis.ts`). An ambiguity of the grammar is marked as such and shown as a hint.
+  successfully (`RESYNC_LINES` in `packages/core/src/analysis.ts`). An ambiguity of the grammar is resolved by the parser (`-ambiguity shift`), which reports it to the `ambiguity` callback of the event handler; the classifier ignores that.
 - **Names** are compared by namespace URI and local name, so prefixes do not matter, across files as well.
 
 ## Layout
@@ -124,7 +124,7 @@ creates a deliverable (the `.vsix`, the `.tgz`, the jar, the script). A package 
 
 - **Launch:** open the folder in VS Code and press F5 (Ctrl+F5 to skip the debugger); `sample.xq` opens. The launch builds
   first, and runs the extension from `editors/vscode`.
-- **Parser generation:** `scripts/grammar.mjs` runs `rex -glalr 1 -tree -typescript`, and the output is used as it is generated.
+- **Parser generation:** `scripts/grammar.mjs` runs `rex -glalr 1 -ambiguity shift -tree -typescript`, and the output is used as it is generated.
 - **Windows:** with PowerShell script execution disabled, use `npm.cmd` or another shell.
 - **Build artifacts** are written to the `out/` folders and `dist/`, and are not committed. The build also copies the
   language configuration, the logo and the licenses into `editors/vscode`, so that the extension can be run and packaged
@@ -160,7 +160,7 @@ once per change and all features share (up to `maxAnalysisLength` characters, 1,
 | `language.ts` | the `Language`, its data (comments, brackets), and the flat parser |
 | `embedded.ts` | `xqueryEmbedded()`: the language for a nested use (Markdown blocks): a shallow tree of tokens (`tokenSpans` of the core), for the mixed parsers of Lezer; with `xmlEntities`, the character references of XML are replaced for the parser, and the tokens cover them |
 | `highlight.ts` | a mark per token, with the class that the highlight style gives to the Lezer tag of the token type, plus `cm-xq-<type>` |
-| `lint.ts`, `fold.ts` | error marks (an ambiguity as information), folding |
+| `lint.ts`, `fold.ts` | error marks, folding |
 | `completion.ts`, `hover.ts`, `signature.ts`, `dom.ts` | the features of `help.ts` and `completionsAt` of the core, and the DOM of their tooltips |
 | `navigation.ts` | marks the uses of the name at the cursor, F12 and Ctrl-click |
 | `editing.ts` | closers for `(:`, `<!--` and the like, and indentation (adapted from codemirror-lang-xquery) |

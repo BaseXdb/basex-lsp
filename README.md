@@ -115,10 +115,6 @@ are refreshed when a document or the setting changes, not when a module file app
 
 ## Known limits
 
-- **Ambiguities of the grammar** are shown as a hint ("Ambiguous in the grammar"), not as an error. The grammar cannot
-  tell some valid constructs from others, for example `element div { 1 }` when the name is also an operator keyword
-  (`div`, `eq`, `and`, ...). The text is valid, but the highlighting and the outline after it may be incomplete until
-  the next point where a new start is possible. This is being worked on in the grammar.
 - Only **local files** are followed; `http:` hints, EXPath packages and Java modules are not.
 - **Find references** and **rename** stay within one file.
 - **Bracket matching** in VS Code uses a deliberately minimal grammar that only knows strings and comments. An apostrophe

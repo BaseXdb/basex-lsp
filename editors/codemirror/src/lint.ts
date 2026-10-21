@@ -4,8 +4,7 @@ import { analysisField, analysisLimit, analysisOf, tooLarge } from './analysis.t
 
 /**
  * The syntax errors, and where there are none, the static errors that BaseX would report (undeclared variables, unknown functions,
- * and so on: the names of imported modules cannot be judged here, as no other file is read), and warnings for what may fail when the query is evaluated. An ambiguity of the grammar is only
- * a hint: it is no reason to call the text wrong.
+ * and so on: the names of imported modules cannot be judged here, as no other file is read), and warnings for what may fail when the query is evaluated.
  */
 export function diagnosticsOf(state: EditorState): Diagnostic[] {
   const length = state.doc.length;
@@ -21,9 +20,9 @@ export function diagnosticsOf(state: EditorState): Diagnostic[] {
   return [
     ...errors.map((e): Diagnostic => ({
       ...range(e.begin, e.end),
-      severity: e.ambiguous ? 'hint' : 'error',
+      severity: 'error',
       message: e.message,
-      source: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // the static error: a syntax error
+      source: 'XPST0003',   // the static error: a syntax error
     })),
     ...problems.map((p): Diagnostic => ({ ...range(p.begin, p.end), severity: 'error', message: p.message, source: p.code })),
     ...warnings.map((w): Diagnostic => ({ ...range(w.begin, w.end), severity: w.severity, message: w.message, source: w.code })),

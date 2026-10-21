@@ -14,8 +14,8 @@ export type TokenType = (typeof tokenTypes)[number];
 /** A token of one line, for the semantic tokens of LSP. */
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
-/** A syntax error. An `ambiguous` one is not the fault of the text: the grammar allows two readings of it. */
-export interface ParseError { begin: number; end: number; message: string; ambiguous?: boolean }
+/** A syntax error. */
+export interface ParseError { begin: number; end: number; message: string }
 
 /** Lines `startLine..endLine` can be folded; the first line stays visible. */
 export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }

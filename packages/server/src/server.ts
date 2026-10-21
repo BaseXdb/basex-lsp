@@ -312,9 +312,8 @@ function validate(document: TextDocument) {
       ...analysis.errors.map(e => ({
         range: rangeOf(document, e.begin, e.end),
         message: e.message,
-        // an ambiguity is a limitation of the grammar, and no reason to call the text wrong
-        severity: e.ambiguous ? DiagnosticSeverity.Hint : DiagnosticSeverity.Error,
-        code: e.ambiguous ? 'ambiguous-input' : 'XPST0003',   // static error: syntax error
+        severity: DiagnosticSeverity.Error,
+        code: 'XPST0003',   // static error: syntax error
         source: 'xquery',
       })),
       ...[...analysis.problems, ...importedProblems(analysis, document.uri, loadModule, repository)].map(p => ({

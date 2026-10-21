@@ -59,7 +59,7 @@ test('colours: a mark per token, with the class of the highlight style of the ed
   assert.equal(keywordClass(bare('let $x := 1 return $x')), 'cm-xq-keyword', 'and the default can be left out');
 });
 
-test('errors are marked; an ambiguity of the grammar is only an information', () => {
+test('errors are marked', () => {
   assert.deepEqual(diagnosticsOf(stateOf('let $x := 1 return $x')), []);
   const [error] = diagnosticsOf(stateOf('for $x in (1, 2 return $x'));
   assert.deepEqual([error.severity, error.source], ['error', 'XPST0003']);
@@ -69,8 +69,6 @@ test('errors are marked; an ambiguity of the grammar is only an information', ()
   assert.deepEqual(diagnosticsOf(stateOf('declare function local:f() { . }; local:f()')).map(d => [d.source, d.from, d.to]), [['context-value', 29, 30]]);   // the `.` in the body
   // unused names are hints (which CodeMirror fades), the context value is a warning
   assert.deepEqual(diagnosticsOf(stateOf('declare function local:f() { . }; let $x := 1 return 2')).map(d => [d.source, d.severity]), [['unused-function', 'hint'], ['context-value', 'warning'], ['unused-variable', 'hint']]);
-  const [ambiguity] = diagnosticsOf(stateOf('element div { 1 }'));
-  assert.deepEqual([ambiguity.severity, ambiguity.source], ['hint', 'ambiguous-input']);
 });
 
 test('folding: from the end of the first line to the end of the last', () => {
