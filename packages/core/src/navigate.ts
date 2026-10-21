@@ -77,7 +77,7 @@ export function namesOf(declared: Declaration[], defaults: { function?: string; 
     }
     // a type without a prefix is in the default element namespace, and in that of XML Schema if that is `##any`
     const element = defaults.element === '##any' ? XS : defaults.element;
-    return { uri: o.kind === 'function' ? defaults.function : o.kind === 'type' ? element : undefined, name };   // absent: none
+    return { uri: o.kind === 'function' && !o.record ? defaults.function : o.kind === 'type' || o.record ? element : undefined, name };   // absent: none
   };
   return {
     bound: (prefix, at) => prefix === 'xmlns' || namespaces.has(prefix) || (at !== undefined && bindingOf(prefix, at) !== undefined),

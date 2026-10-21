@@ -115,3 +115,22 @@ test('a type is not renamed where a call of a computed namespace may be its cons
   assert.match(rename(type + '1 instance of q:|t, <a xmlns:p="{ 1 }">{ p:t(1) }</a>', 'u')!, /^error: A name in an element that declares a namespace with a computed value/);
   assert.equal(rename(type + '1 instance of q:|t, <a xmlns:p="{ 1 }">{ p:s(1) }</a>', 'u')!.includes('error'), false);   // another name
 });
+
+test('a record: the type and the calls of its function are renamed together, from either', () => {
+  const declared = 'declare record local:c(r); ';
+  assert.equal(rename(declared + 'declare variable $v as local:c := local:c(1); local:|c(2)', 'd'),
+    'declare record local:d(r); declare variable $v as local:d := local:d(1); local:d(2)');
+  assert.equal(rename(declared.replace('local:c', 'local:|c') + 'declare variable $v as local:c := local:c(1); local:c(2)', 'd'),
+    'declare record local:d(r); declare variable $v as local:d := local:d(1); local:d(2)');
+});
+
+test('a record: the new name must not give its constructor function the arity of another function of that name', () => {
+  const record = 'declare record local:a(x, y := 1); ';
+  const error = (marked: string, name: string) => rename(marked, name)?.startsWith('error: ');
+  assert.ok(error(record + 'declare function local:b($x, $y) { 1 }; local:|a(1, 2)', 'b'));   // overlaps 1-2
+  assert.ok(error(record + 'declare function local:b($x) { 1 }; local:|a(1)', 'b'));
+  assert.ok(!error(record + 'declare function local:b($x, $y, $z) { 1 }; local:|a(1)', 'b'));   // three arguments: apart
+  // and the other way round: a function renamed to the name of a record
+  assert.ok(error('declare record local:b(x, y); declare function local:|a($x, $y) { 1 }; 1', 'b'));
+  assert.ok(!error('declare record local:b(x, y); declare function local:|a($x) { 1 }; 1', 'b'));
+});

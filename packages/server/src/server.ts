@@ -145,7 +145,7 @@ const symbolKinds: Record<Declaration['kind'], SymbolKind> = {
 connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return [];
-  return analysisOf(doc).declarations.map(d => ({
+  return analysisOf(doc).declarations.filter(d => !d.implicit).map(d => ({
     name: d.name,
     detail: d.detail,
     kind: symbolKinds[d.kind],
@@ -190,7 +190,7 @@ connection.onDefinition(({ textDocument, position }) => {
 /** The declaration of a function in another module, with the name of the module and the line, for hover and signature help. */
 const importedDeclarationOf = (doc: TextDocument, analysis: Analysis) => (use: Occurrence) => {
   const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
-  const declaration = imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin);
+  const declaration = imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin && d.kind === 'function');
   if (!imported || !declaration) return undefined;
   return {
     declaration,

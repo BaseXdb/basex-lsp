@@ -17,7 +17,7 @@ export type Imported = (use: Occurrence) => { declaration: Declaration; module: 
 export interface Hover { begin: number; end: number; signature: string; documentation?: string; definition?: Definition }
 
 /** The declaration in a module that is declared at a name occurrence. */
-const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin);
+const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin && d.kind === o.kind);
 
 /** The definition of a declaration of the analyzed document. */
 const here = (d: Declaration): Definition => ({ begin: d.nameBegin, end: d.nameEnd });

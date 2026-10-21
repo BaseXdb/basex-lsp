@@ -64,3 +64,12 @@ test('signature help skips a string whatever the line breaks of the document are
     assert.match(signatureHelpAt(code, analyze(code), code.length)!.label, /^fn:abs\(/, JSON.stringify(lineBreak));   // and the same code outside
   }
 });
+
+test('a record declaration: hover and signature help of its function, which is declared at the name of the record', () => {
+  const record = 'declare record local:c(r as xs:double, %static k := 1, i as xs:double := 0); ';
+  assert.equal(hover(record + 'local:|c(1)')!.signature, 'local:c($r as xs:double, $i as xs:double := 0) as local:c');
+  assert.equal(help(record + 'local:c(1, |)')!.active, 1);
+  assert.equal(hover('declare record local:c(a (: note :) as xs:integer); local:|c(1)')!.signature, 'local:c($a as xs:integer) as local:c');   // no comments
+  const text = record + 'local:c(1)', analysis = analyze(text);
+  assert.deepEqual(analysis.declarations.filter(d => d.implicit).map(d => d.name), ['local:c']);
+});

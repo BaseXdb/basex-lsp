@@ -165,3 +165,13 @@ test('XPST0051: types that are known are accepted', () => {
   ]) assert.deepEqual(problems(text), [], text);
   assert.deepEqual(problems('declare default element namespace "##any"; 1 instance of foo'), ['XPST0051 Unknown type: foo. [foo]']);
 });
+
+test('XPST0017: a record declaration declares a function for its non-static fields; the defaults make arguments optional', () => {
+  const record = 'declare record local:c(r as xs:double, %static k as xs:string := "k", i as xs:double := 0, j := 1); ';
+  assert.deepEqual(problems(record + 'local:c(1), local:c(1, 2), local:c(1, 2, 3)'), []);
+  assert.deepEqual(problems(record + 'local:c()'), ['XPST0017 local:c: 0 arguments supplied, 1-3 expected. [local:c]']);
+  assert.equal(problems(record + 'local:c(1, 2, 3, 4)').length, 1);
+  assert.equal(problems(record + 'local:c#3').length, 0);
+  // it must not overlap another function of the name
+  assert.deepEqual(problems('declare record local:c(a, b); declare function local:c($x, $y) { 1 }; 1').map(p => p.slice(0, 8)), ['XQST0034']);
+});

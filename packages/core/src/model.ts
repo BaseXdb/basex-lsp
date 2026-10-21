@@ -41,6 +41,7 @@ export interface Declaration {
   kind: DeclarationKind; name: string; detail?: string;
   parameters?: [number, number][];   // functions: the extent of each parameter in `detail`
   begin: number; end: number; nameBegin: number; nameEnd: number;
+  implicit?: boolean;   // the constructor function of a record declaration: there is no declaration of its own in the text
 }
 
 /** A use or declaration of a variable, function or type, as the name's extent; `target` is the index of its declaration. */
@@ -50,6 +51,7 @@ export interface Occurrence {
   arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
   keywords?: boolean;   // a call with keyword arguments: its arity does not say which parameters are supplied
   reference?: boolean;   // a function reference `f#2`, not a call
+  record?: boolean;   // the declaration of the constructor function of a record: it has the namespace of a type name
   scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
 }
 

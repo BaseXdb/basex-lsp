@@ -51,7 +51,7 @@ export interface XQueryDeclaration {
 /** The declarations of the prolog of the document, in text order, for an outline; empty if the state has no `xquery()`. */
 export function xqueryOutline(state: EditorState): XQueryDeclaration[] {
   const analysis = state.field(analysisField, false);
-  return analysis ? analysis.declarations.map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
+  return analysis ? analysis.declarations.filter(d => !d.implicit).map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
 }
 
 /** The options of `xqueryEmbedded()`. */

@@ -122,3 +122,10 @@ test('a computed namespace declaration of an element: its names may use any decl
   assert.deepEqual(warnings('declare namespace a = "urn:1"; declare function a:f() { 1 }; <e xmlns:p="{ 1 }">{ p:f() }</e>', 'unused-function'), []);
   assert.deepEqual(warnings('declare namespace a = "urn:1"; declare function a:f() { 1 }; <e xmlns:p="{ 1 }">{ p:g() }</e>', 'unused-function'), ['unused-function Unused function: a:f#0. [a:f]']);
 });
+
+test('a record: calling its function uses the type, and the function is no unused declaration of its own', () => {
+  const record = 'declare record local:c(r); ';
+  assert.deepEqual(warnings(record + 'local:c(1)', 'unused-type'), []);
+  assert.deepEqual(warnings(record + '1', 'unused-function'), []);
+  assert.deepEqual(warnings(record + '1', 'unused-type'), ['unused-type Unused type: local:c. [local:c]']);
+});

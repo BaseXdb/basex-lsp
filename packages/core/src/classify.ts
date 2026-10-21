@@ -65,7 +65,7 @@ const FOLDS: Record<string, 'region' | 'comment' | 'list'> = {
 };
 
 /** Declaring nonterminals, and the role of the token that names the declared thing. */
-const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> = {
+const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType; record?: boolean }> = {
   FunctionDecl: { kind: 'function', role: 'function' },
   VarDecl: { kind: 'variable', role: 'variable' },
   NamespaceDecl: { kind: 'namespace', role: 'namespace' },
@@ -74,7 +74,7 @@ const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType }> =
   SchemaImport: { kind: 'namespace', role: 'namespace' },
   OptionDecl: { kind: 'option', role: 'property' },
   ItemTypeDecl: { kind: 'type', role: 'type' },
-  NominativeRecordTypeDecl: { kind: 'type', role: 'type' },
+  NominativeRecordTypeDecl: { kind: 'type', role: 'type', record: true },
 };
 
 /** Nonterminals that close the scope of the variables declared inside them. */
@@ -86,7 +86,7 @@ const BINDINGS = new Set(['ForItemBinding', 'ForMemberBinding', 'ForEntryBinding
 
 /** Nonterminals tracked for occurrences, in addition to SCOPES and BINDINGS. */
 const TRACKED = new Set(['FunctionBody', 'ModuleImport', 'BaseURIDecl', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
-  'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults']);
+  'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults', 'ExtendedFieldDeclaration']);
 
 /** The value of the character references in the content of a string literal: the predefined entities, and &#N; and &#xH;. */
 function decodeReferences(text: string): string {
@@ -105,11 +105,12 @@ interface Entry {
   optional?: boolean;                              // a parameter with a default value
   params?: { arity: number; required: number };    // a parameter list
   call?: Occurrence;                               // a function call
+  field?: { static: boolean; default: boolean };   // a field of a record declaration
 }
 
 /** What the classifier does when a nonterminal completes; nonterminals without a rule are chain rules or irrelevant. */
 interface Rule {
-  name?: boolean; role?: TokenType; declaration?: { kind: DeclarationKind; role: TokenType };
+  name?: boolean; role?: TokenType; declaration?: { kind: DeclarationKind; role: TokenType; record?: boolean };
   fold?: 'region' | 'comment' | 'list'; tracked?: boolean;
 }
 
@@ -230,7 +231,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     if (rule.role) for (let i = base; i < stack.length; i++) if (stack[i].name) this.give(stack[i], rule.role);
     if (rule.name) for (let i = entry.first; i <= entry.last; i++) if (this.tokens[i].type === 'keyword') this.tokens[i].type = 'name';
     if (rule.tracked) this.track(name, begin, end, count, entry);
-    if (rule.declaration) this.declare(rule.declaration.kind, rule.declaration.role, begin, end, entry, base);
+    if (rule.declaration) this.declare(rule.declaration.kind, rule.declaration.role, begin, end, entry, base, rule.declaration.record);
     stack.length = base;
     stack.push(entry);
   }
@@ -263,7 +264,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     e.name = false;
   }
 
-  private declare(kind: DeclarationKind, role: TokenType, begin: number, end: number, e: Entry, base: number): void {
+  private declare(kind: DeclarationKind, role: TokenType, begin: number, end: number, e: Entry, base: number, record = false): void {
     const text = this.input, tokens = this.tokens;
     const isDollar = (t: Raw) => t.end - t.begin === 1 && text[t.begin] === '$';
     const find = (type: TokenType, from = e.first) => {
@@ -293,7 +294,33 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       const params = this.stack.slice(base).find(k => k.params)?.params;
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
       o.required = params?.required ?? 0;
+      if (record) this.constructorFunction(name, tokens[first].begin, tokens[n].end, begin, end, n, base);
     }
+  }
+
+  /**
+   * The function that a record declaration implies (whatever its annotations say, as in BaseX): one parameter for each field that is not static, with its type and
+   * default value, and the record type as its result. It is declared at the name of the record, next to the type.
+   */
+  private constructorFunction(name: string, nameBegin: number, nameEnd: number, begin: number, end: number, n: number, base: number): void {
+    const fields = this.stack.slice(base).filter(k => k.field && !k.field.static);
+    let detail = '(', required = fields.findIndex(k => k.field!.default);
+    const parameters: [number, number][] = [];
+    for (const k of fields) {
+      let field = '$';   // the tokens of the field, as in a signature: no comments, a gap is one space
+      for (let i = k.first; i <= k.last; i++) {
+        if (i > k.first && this.tokens[i].begin > this.tokens[i - 1].end) field += ' ';
+        field += this.text(i, i).replace(/\s+/g, ' ');
+      }
+      if (parameters.length) detail += ', ';
+      parameters.push([detail.length, detail.length + field.length]);
+      detail += field;
+    }
+    detail += `) as ${name}`;
+    this.declarations.push({ kind: 'function', name, detail, parameters, begin, end, nameBegin, nameEnd, implicit: true });
+    const o = this.occurrence('function', true, nameBegin, n, n, fields.length);
+    o.required = required < 0 ? fields.length : required;
+    o.record = true;
   }
 
   /** The content of a string literal token: its extent within the quotes, and its value, i.e. without doubled quotes and character references. */
@@ -498,6 +525,9 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       case 'PositionalArguments': case 'KeywordArguments': entry.args = (first.args ?? 1) + ((count - 1) >> 1); if (name === 'KeywordArguments') entry.keywords = true; break;
       case 'ArgumentList': entry.args = stack.slice(base).reduce((n, k) => n + (k.args ?? 0), 0); entry.keywords = stack.slice(base).some(k => k.keywords); break;
       case 'ParamWithDefault': entry.optional = count > 1; break;
+      case 'ExtendedFieldDeclaration':
+        entry.field = { static: this.text(first.first, first.first) === '%static', default: stack.slice(base).some(k => k.first === k.last && this.text(k.first, k.first) === ':=') };
+        break;
       case 'ParamListWithDefaults': {
         let { arity, required } = first.params ?? { arity: 1, required: first.optional ? 0 : 1 };
         for (let i = base + 2; i < stack.length; i += 2) { arity++; if (!stack[i].optional) required++; }

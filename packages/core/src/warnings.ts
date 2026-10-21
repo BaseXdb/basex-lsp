@@ -64,11 +64,13 @@ const unusedVariable: Check = module => {
 const unusedDeclaration = (kind: 'function' | 'type'): Check => module => {
   const { analysis: { declarations, occurrences, names }, uses } = module;
   const byName = new Map(declarations.filter(d => d.kind === kind).map(d => [d.nameBegin, d]));
+  const called = new Set(occurrences.flatMap((c, j) => c.record && uses.has(j) ? [c.begin] : []));   // the records whose constructor function is called
   const constructors = kind === 'type' ? new Set(occurrences.filter(o => o.kind === 'function' && !o.declaration && o.target < 0).map(o => names.key(o))) : undefined;
   return occurrences.flatMap((o, i) => {
-    if (o.kind !== kind || !o.declaration || exposed(module, o)) return [];
+    if (o.kind !== kind || !o.declaration || o.record || exposed(module, o)) return [];   // the constructor of a record is no declaration of its own
     const own = byName.get(o.begin);
     if (uses.get(i)?.some(u => !own || occurrences[u].begin < own.begin || occurrences[u].begin >= own.end)) return [];
+    if (kind === 'type' && called.has(o.begin)) return [];   // its constructor function is called
     if (constructors?.has(`function ${names.key(o).slice('type '.length)}`)) return [];
     const name = kind === 'function' ? `${o.name}#${o.arity}` : o.name;
     return [{ begin: o.begin, end: o.end, code: `unused-${kind}`, severity: 'hint', unnecessary: true, message: `Unused ${kind}: ${name}.` }];
