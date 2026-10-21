@@ -111,12 +111,15 @@ npm run package:cm6      # typecheck, then build:cm6
 npm run eclipse:libs     # download the jars that the Eclipse plugin is compiled against, into out/eclipse-libs
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs a JDK, and those jars or ECLIPSE_HOME)
 npm run build:web        # the playground: apps/web/out/index.html
+npm run rebuild          # everything from scratch: clean, typecheck, test (which builds), then all deliverables in dist/ (.vsix, .tgz, DBA script, Eclipse jar) and the playground
 npm run version          # check that all manifests have the version of the root package.json
 npm run version set 0.2.0  # set the version everywhere
 npm run grammar:update   # fetch the grammar from the REx repository, then regenerate the parser
 npm run grammar:generate # regenerate packages/core/src/parser/XQuery.ts only
 npm run builtins         # regenerate packages/core/src/builtins.ts from an installed BaseX (`basex` on the PATH; needs the online docs for links)
 ```
+
+`rebuild` runs each step once, which the `package:*` scripts would not (each repeats the typecheck and the build). As it cleans first, it downloads the Eclipse jars again, and it needs the JDK of `package:eclipse`; where there is none, run the other `package:*` scripts one by one.
 
 The names follow a rule: `build*` creates development output (the bundles, the playground, the script of the DBA editor), and `package:*` checks and
 creates a deliverable (the `.vsix`, the `.tgz`, the jar, the script). A package step may do more than the typecheck, such as the checks of the contents of the
