@@ -175,3 +175,11 @@ test('XPST0017: a record declaration declares a function for its non-static fiel
   // it must not overlap another function of the name
   assert.deepEqual(problems('declare record local:c(a, b); declare function local:c($x, $y) { 1 }; 1').map(p => p.slice(0, 8)), ['XQST0034']);
 });
+
+test('XQST0148: a field of a record needs a default value if an earlier one has it, static fields included', () => {
+  assert.deepEqual(problems('declare record local:r(a := 1, b); 1'), ['XQST0148 Field must have a default value, as an earlier field has one: b. [b]']);
+  assert.deepEqual(problems('declare record local:r(a, b := 1, %static c := 2, d as xs:integer, e := 3); 1').map(p => p.slice(0, 7)), ['XQST014']);
+  assert.deepEqual(problems('declare record local:r(%static a := 1, b); 1').length, 1);
+  assert.deepEqual(problems('declare record local:r(a, b := 1, c := 2); 1'), []);
+  assert.deepEqual(problems('declare record local:r("a b" as xs:string, c := 1); local:r("x")'), []);   // BaseX takes string literals as field names
+});

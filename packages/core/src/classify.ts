@@ -190,6 +190,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   library = false;
   /** The extents of parameter lists: the variables declared in them are parameters. */
   readonly parameters: { begin: number; end: number }[] = [];
+  /** The names of the fields of records that have no default value, though an earlier field has one: the function that the record implies could not have the parameter. */
+  readonly fieldsWithoutDefault: { begin: number; end: number; name: string }[] = [];
   /** The annotations and the `external` flag of declared variables, functions and types, by the position of their names. */
   readonly modifiers = new Map<number, Modifiers>();
   /** The names of elements and of attributes that the module writes: in constructors, in steps of paths, and in tests. */
@@ -303,7 +305,16 @@ export class Classifier implements XQuery.BottomUpEventHandler {
    * default value, and the record type as its result. It is declared at the name of the record, next to the type.
    */
   private constructorFunction(name: string, nameBegin: number, nameEnd: number, begin: number, end: number, n: number, base: number): void {
-    const fields = this.stack.slice(base).filter(k => k.field && !k.field.static);
+    const all = this.stack.slice(base).filter(k => k.field);
+    let defaulted = false;   // static fields count, as in BaseX
+    for (const k of all) {
+      if (k.field!.default) defaulted = true;
+      else if (defaulted) {
+        const at = k.first + (k.field!.static ? 1 : 0);
+        this.fieldsWithoutDefault.push({ begin: this.tokens[at].begin, end: this.tokens[at].end, name: this.text(at, at) });
+      }
+    }
+    const fields = all.filter(k => !k.field!.static);
     let detail = '(', required = fields.findIndex(k => k.field!.default);
     const parameters: [number, number][] = [];
     for (const k of fields) {

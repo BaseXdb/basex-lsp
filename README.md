@@ -14,7 +14,7 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
 - **Static errors** that BaseX would report before it runs the query, with its codes, where the text has no syntax error:
   `XPST0008` (undeclared variable), `XPST0017` (unknown function, or one that has another number of arguments), `XPST0051` (unknown type, except in the type annotations of schema-aware element and attribute tests), `XPST0081` (a namespace
-  prefix that is not declared), `XQST0034` (a function that is declared twice), and `XQST0059` (a module that is not found, see [Modules and the repository](#modules-and-the-repository)).
+  prefix that is not declared), `XQST0034` (a function that is declared twice, which includes the constructor function of a record), `XQST0148` (a field of a record without a default value after one that has it), and `XQST0059` (a module that is not found, see [Modules and the repository](#modules-and-the-repository)).
 - **Warnings** for what BaseX accepts, but that may fail or is probably not meant. They carry no code of XQuery, as they are no static errors:
   the context value in the body of a function (`context-value`), which is undefined unless the function is evaluated with a focus; and
   unused variables, functions, types and namespace prefixes (`unused-variable`, `unused-function`, `unused-type`, `unused-namespace`).
@@ -29,7 +29,7 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Folding** of blocks, parameter lists, direct elements, comments, pragmas, processing instructions and multi-line strings.
   Typing `<!--`, `<?`, `<![CDATA[` or `` ``[ `` adds the closer (VS Code and Eclipse).
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for a built-in function, or the line where a
-  declared function is defined (with the module, if it is imported). Where the display keeps line breaks (the hover, the completion
+  declared function is defined (with the module, if it is imported). A record declaration implies a constructor function of its name, with a parameter for each field that is not static (BaseX does this for every record): it is a declared function in this sense, with the arguments that its defaults allow. Where the display keeps line breaks (the hover, the completion
   information, and the signature help of clients that show them, such as Eclipse and CodeMirror), a signature with three or more parameters, or with two that
   make it longer than 80 characters, has one parameter per line; one with a single parameter always stays on one line. The signature
   help of VS Code (and of the editors that are based on it) shows one line, because it does not show line breaks.
@@ -43,13 +43,13 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 - **Signature help** while typing the arguments of a call, for declared and built-in functions, with the current parameter marked.
   The call is found in the text, so it works in incomplete code; strings, comments and the character data of direct constructors are skipped as far as the parser has recognized them.
 - **Go to definition** and **find references** for variables, functions (by name and number of arguments, with
-  default parameters and the arrow operator) and types, within a file; go to definition also reaches into the modules
+  default parameters and the arrow operator, and including the constructor functions of records) and types, within a file; go to definition also reaches into the modules
   that a file imports.
 - **Rename** of variables, functions and types that the file declares: the declaration and all its uses change, the prefix stays,
-  and so do the other arities of a function. For a type, the calls of its constructor function change too, and the rename can start at such a call.
-  A new name is refused if it is no NCName, if it is taken (also by the constructor function of a type, or by a type for a function),
+  and so do the other arities of a function. For a type, the calls of its constructor function change too (the function that a record implies, or the one of a type that has one argument), and the rename can start at such a call.
+  A new name is refused if it is no NCName, if it is taken (also by the constructor function of a type, or by a type for a function, where the numbers of arguments overlap),
   if a variable would capture another one or be captured, if a call that is not renamed (such as one of a built-in function of that name) would
-  reach the renamed function, and in a file with syntax errors. A type and a function may share a name if the function takes more than one argument. Namespace prefixes cannot be renamed. In a library module, other files that use a public name are not changed. A rename is refused
+  reach the renamed function, and in a file with syntax errors. A type and a function may share a name if the numbers of arguments of the function and of the constructor of the type are apart: a record constructor takes the numbers of arguments that its fields and their defaults allow, the constructor of another type takes none or one. Namespace prefixes cannot be renamed. In a library module, other files that use a public name are not changed. A rename is refused
   where a direct element declares a namespace with a computed value (`xmlns:p="{ ... }"`), as a name in it might be a use of the name.
 - **Namespaces of direct elements** count where they apply: `xmlns:p="uri"` and `xmlns="uri"` (for type names) in a direct element bind the
   names in it (its attributes and content), the innermost one first, so that go to definition, references, rename and the static errors

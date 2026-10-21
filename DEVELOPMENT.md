@@ -64,7 +64,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `functions.ts` | finds the built-in function of a call (by namespace and arity), and formats signatures |
 | `completion.ts` | the proposals at an offset: variables in scope, functions, keywords, and the names of elements and attributes that the module writes after `/`, `@`, `<` and in start tags; works on the text before the offset. What is proposed is limited to the token set of the lexical error that the parser raises at a SUB character appended to the text before the offset (`expectedTokens`); only the declaration that contains the offset, or what follows the last one, is parsed, and nothing for more than 64,000 characters of it |
 | `types.ts` | the names of the built-in types, for `XPST0051` |
-| `problems.ts` | the static errors that BaseX would raise (`XPST0008`, `XPST0017`, `XPST0051`, `XPST0081`, `XQST0034`), found from the analysis and the facts of the classifier |
+| `problems.ts` | the static errors that BaseX would raise (`XPST0008`, `XPST0017`, `XPST0051`, `XPST0081`, `XQST0034`, `XQST0148`), found from the analysis and the facts of the classifier |
 | `warnings.ts` | the warnings for what is valid but may fail or is probably not meant: the context value in a function body, unused declarations (a list of checks: add one there), found from the text and the facts of the classifier |
 | `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
 | `uri.ts` | the path that BaseX makes of a namespace URI (`uriToPath`): the module file in a repository, and the name of a Java class; `uri2path.json` in its tests is produced by `U2P.java` from the BaseX algorithm |
