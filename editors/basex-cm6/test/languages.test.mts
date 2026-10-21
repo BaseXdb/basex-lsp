@@ -5,7 +5,8 @@ import { ensureSyntaxTree, syntaxTree, type LanguageSupport } from '@codemirror/
 import { diagnosticsOf, languageOf } from '../src/languages.ts';
 import { parseErrors } from '../src/parse-errors.ts';
 import { classHighlighter, highlightTree } from '@lezer/highlight';
-import type { Tree } from '@lezer/common';
+import type { Input, Tree } from '@lezer/common';
+import { withoutStray } from '../src/xml-markdown.ts';
 
 function stateOf(doc: string, name: string): EditorState {
   const state = EditorState.create({ doc, extensions: [languageOf(name)] });
@@ -60,4 +61,50 @@ test('xml-markdown: XQuery in a fenced block, with the references of XML, is col
   // the text of some elements is left as it is
   const code = ['<code>', '```xquery', 'let $a := 1', '```', '</code>'].join('\n');
   assert.deepEqual(withClass(code, 'xml-markdown', 'tok-keyword'), []);
+});
+
+test('xml-markdown: a `<` that starts no tag does not hide the blocks after it, and the XQuery of the blocks is read as it is', () => {
+  const doc = '<p>\n```xquery\nif (count(.) < 10) then 1 else 2\n```\n\n```xquery\nlet $x := 1 return $x\n```\n</p>';
+  assert.deepEqual(withClass(doc, 'xml-markdown', 'tok-keyword'), ['if', 'then', 'else', 'let', 'return']);   // the first block as well
+  assert.ok(withClass(doc, 'xml-markdown', 'tok-operator').includes('<'));   // the nested parsers do not get the substitute
+  assert.deepEqual(withClass('<a><b/>x</a>', 'xml-markdown', 'tok-keyword'), []);   // tags are tags
+});
+
+test('xml-markdown: tags with names of any script are tags, and a `<` before a space, a digit or a symbol is not', () => {
+  const tags = (text: string) => {
+    const tree = (languageOf('xml-markdown') as LanguageSupport).language.parser.parse(text), names: string[] = [];
+    tree.iterate({ enter: n => { if (n.name === 'TagName') names.push(text.slice(n.from, n.to)); } });
+    return names;
+  };
+  assert.deepEqual(tags('<p><\u00e9>x</\u00e9><\u4e2d/><\u{10400}/></p>'), ['p', '\u00e9', '\u00e9', '\u4e2d', '\u{10400}', 'p']);
+  assert.deepEqual(tags('<p>1 < 2 and 3 <4 and a < b</p>'), ['p', 'p']);
+});
+
+test('xml-markdown: the substitute is made across the chunks of the input', () => {
+  const text = 'a < b <c/> <\u{10400}/> <';
+  const chunked = (size: number): Input => ({
+    length: text.length, lineChunks: false,
+    chunk: from => text.slice(from, from + size), read: (from, to) => text.slice(from, to),
+  });
+  for (const size of [1, 2, 3, 5, 100]) {
+    const input = withoutStray(chunked(size));
+    let all = '';
+    for (let from = 0; from < text.length; from += input.chunk(from).length) all += input.chunk(from);
+    assert.equal(all, 'a _ b <c/> <\u{10400}/> _', 'size ' + size);
+    assert.equal(input.read(0, text.length), all);
+  }
+});
+
+test('xml-markdown: an edit that adds or removes a stray `<` is followed by the blocks', () => {
+  const doc = '<p>\n```xquery\nif (count(.) 10) then 1 else 2\n```\n\n```xquery\nlet $x := 1 return $x\n```\n</p>';
+  const keywords = (state: EditorState) => {
+    const found: string[] = [];
+    highlightTree(ensureSyntaxTree(state, state.doc.length, 5000)!, classHighlighter, (from, to, classes) => { if (classes.includes('tok-keyword')) found.push(state.sliceDoc(from, to)); });
+    return found;
+  };
+  const state = stateOf(doc, 'xml-markdown'), at = doc.indexOf(') 10') + 2;
+  const added = state.update({ changes: { from: at, insert: '< ' } }).state;
+  assert.ok(keywords(added).includes('let'), 'after adding');
+  const removed = added.update({ changes: { from: at, to: at + 2 } }).state;
+  assert.deepEqual(keywords(removed), keywords(state), 'after removing');
 });
