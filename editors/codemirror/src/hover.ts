@@ -1,6 +1,7 @@
 import { hoverTooltip, type EditorView } from '@codemirror/view';
-import { hoverAt, type Definition } from '@basex/core';
-import { analysisField, analysisOf } from './analysis.ts';
+import { Facet, type EditorState } from '@codemirror/state';
+import { hoverAt, signatureHelpAt, type Definition } from '@basex/core';
+import { analysisField, analysisOf, tooLarge } from './analysis.ts';
 import { signatureDom } from './dom.ts';
 import { reveal } from './navigation.ts';
 
@@ -10,8 +11,26 @@ export function definitionIn(view: EditorView, definition?: Definition): { line:
     ? { line: view.state.doc.lineAt(definition.begin).number, select: () => reveal(view, definition.begin, definition.end) } : undefined;
 }
 
+/** Whether the signature help is part of the language support: only then it makes the hover of the same signature superfluous. */
+export const signatureHelpOn = Facet.define<boolean, boolean>({ combine: values => values.includes(true) });
+
+/** The signature help at the cursor, while the arguments of a call are written. */
+export function signatureHelpOf(state: EditorState) {
+  const { empty, head } = state.selection.main;
+  return empty && !tooLarge(state) ? signatureHelpAt(state.doc.toString(), analysisOf(state), head, { wrap: true }) : undefined;
+}
+
+/**
+ * What the hover shows at a position: the function call there, but not while the signature help shows the same signature (the cursor is
+ * in the arguments of the call), as the hover would repeat it. Error marks have a tooltip of their own, which stays.
+ */
+export function hoverIn(state: EditorState, pos: number) {
+  const found = hoverAt(analysisOf(state), pos);
+  return found && !(state.facet(signatureHelpOn) && signatureHelpOf(state)?.label === found.signature) ? found : undefined;
+}
+
 /** On a function call: its signature, and the link to the documentation of a built-in function. */
 export const hover = [analysisField, hoverTooltip((view, pos) => {
-  const found = hoverAt(analysisOf(view.state), pos);
+  const found = hoverIn(view.state, pos);
   return found ? { pos: found.begin, end: found.end, above: true, create: view => ({ dom: signatureDom(found.signature, found.documentation, undefined, definitionIn(view, found.definition)) }) } : null;
 })];

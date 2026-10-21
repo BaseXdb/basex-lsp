@@ -11,7 +11,7 @@ import { analysisOf } from '../src/analysis.ts';
 import { closerFor, insideString, PAIRS } from '../src/editing.ts';
 import { highlightDecorations, marksStale } from '../src/highlight.ts';
 import { diagnosticsOf } from '../src/lint.ts';
-import { definitionIn } from '../src/hover.ts';
+import { definitionIn, hoverIn } from '../src/hover.ts';
 import { occurrencesAt } from '../src/navigation.ts';
 import { signatureTooltip } from '../src/signature.ts';
 
@@ -262,4 +262,15 @@ test('a document that is longer than the limit is not analyzed, and the one info
   assert.equal(analysisOf(before.update({ effects: compartment.reconfigure(xquery({ maxAnalysisLength: 30 })) }).state), analysisOf(before));
   // the default is high enough for what people write
   assert.deepEqual(diagnosticsOf(EditorState.create({ doc: long, extensions: [xquery()] })).map(d => d.source), ['XPST0008']);
+});
+
+test('hover: the signature of a call, but not while the signature help shows it; the error marks are not affected', () => {
+  const text = 'declare function local:f($a, $b := 1) { 1 };\nlocal:f(1, 2, 3)', at = text.indexOf('local:f(1') + 2;
+  const outside = EditorState.create({ doc: text, selection: { anchor: 0 }, extensions: [xquery()] });
+  assert.ok(hoverIn(outside, at), 'a hover where the cursor is elsewhere');
+  const inside = EditorState.create({ doc: text, selection: { anchor: text.length - 1 }, extensions: [xquery()] });
+  assert.equal(hoverIn(inside, at), undefined, 'the signature help shows the same signature');
+  const without = EditorState.create({ doc: text, selection: { anchor: text.length - 1 }, extensions: [xquery({ signatureHelp: false })] });
+  assert.ok(hoverIn(without, at), 'the hover stays where there is no signature help');
+  assert.equal(diagnosticsOf(inside).filter(d => d.source === 'XPST0017').length, 1, 'the error is still marked, with its own tooltip');
 });
