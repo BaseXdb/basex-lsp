@@ -150,8 +150,8 @@ function foldingRanges(text: string, lineStarts: number[], nodes: Fold[]): Foldi
 export interface Span { begin: number; end: number; type: TokenType }
 
 /**
- * The coloured spans of the text, in its order: the tokens of the classifier that have a type, split into the prefix and the local
- * part of a name, and the comments that the parser skips (`comment` is told of each); adjacent pieces of a type are one span.
+ * The coloured spans of the text, in its order: the tokens of the classifier that have a type (a qualified name is one span),
+ * and the comments that the parser skips (`comment` is told of each); adjacent pieces of a type are one span.
  */
 function colouredSpans(text: string, classifier: Classifier, comment: (begin: number, end: number) => void = () => {}): Span[] {
   const spans: Span[] = [];
@@ -181,11 +181,7 @@ function colouredSpans(text: string, classifier: Classifier, comment: (begin: nu
     comments(prev, t.begin);
     prev = t.end;
     if (t.type === undefined || t.type === 'name') continue;
-    const uri = text.startsWith('Q{', t.begin), colon = t.qualified && text[t.begin] !== '*' ? text.indexOf(uri ? '}' : ':', t.begin) : -1;
-    if (colon >= t.begin && colon < t.end) {   // prefix:local, Q{uri}local
-      add(t.begin, uri ? colon + 1 : colon, 'namespace');
-      add(colon + 1, t.end, t.type);
-    } else add(t.begin, t.end, t.type);
+    add(t.begin, t.end, t.type);   // a qualified name (prefix:local, Q{uri}local) looks alike as a whole
   }
   comments(prev, text.length);
   flush();

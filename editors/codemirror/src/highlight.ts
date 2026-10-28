@@ -9,8 +9,8 @@ import { analysisField, analysisOf } from './analysis.ts';
 export const TAGS: Record<TokenType, Tag> = {
   keyword: tags.keyword, string: tags.string, number: tags.number, operator: tags.operator, comment: tags.comment,
   regexp: tags.regexp, decorator: tags.annotation, variable: tags.variableName, function: tags.function(tags.variableName),
-  method: tags.function(tags.propertyName), parameter: tags.local(tags.variableName), namespace: tags.namespace,
-  type: tags.typeName, class: tags.className, property: tags.propertyName, enumMember: tags.constant(tags.name),
+  method: tags.function(tags.propertyName), parameter: tags.local(tags.variableName), namespace: tags.name,
+  type: tags.typeName, class: tags.tagName, property: tags.propertyName, enumMember: tags.constant(tags.name),
   macro: tags.angleBracket,
 };
 

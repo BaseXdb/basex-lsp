@@ -47,9 +47,9 @@ const NAMES = new Set(['NCName', 'QName', 'EQName', 'UnreservedFunctionQName']);
 const ROLES: Record<string, TokenType> = {
   ModuleDecl: 'namespace', NamespaceDecl: 'namespace', SchemaPrefix: 'namespace', ModuleImport: 'namespace',
   UnreservedFunctionEQName: 'function', MethodCall: 'method',
-  TypeName: 'type', ItemTypeDecl: 'type', NominativeRecordTypeDecl: 'type',
-  DirElemConstructor: 'class', ElementName: 'class', CompNodeName: 'class', CompNodeNCName: 'class', MarkedNCName: 'class',
-  DirAttributeList: 'property', AttributeName: 'property', NameTest: 'property', Selector: 'property',
+  TypeName: 'type', ItemTypeDecl: 'type', LabeledRecordTypeDecl: 'type',
+  DirElemConstructor: 'class', CompElemConstructor: 'class', ElementName: 'class', CompNodeNCName: 'class', MarkedNCName: 'class',
+  DirAttributeList: 'property', CompAttrConstructor: 'property', AttributeName: 'property', NameTest: 'property', Selector: 'property',
   FieldName: 'property', KeySpecifier: 'property', JNodeType: 'property', OptionDecl: 'property',
   FTExtensionOption: 'property', DecimalFormatDecl: 'property', ProcessingInstructionNodeType: 'property',
   KeywordArgument: 'parameter', Annotation: 'decorator', Pragma: 'decorator', QNameLiteral: 'enumMember',
@@ -74,7 +74,7 @@ const DECLARATIONS: Record<string, { kind: DeclarationKind; role: TokenType; rec
   SchemaImport: { kind: 'namespace', role: 'namespace' },
   OptionDecl: { kind: 'option', role: 'property' },
   ItemTypeDecl: { kind: 'type', role: 'type' },
-  NominativeRecordTypeDecl: { kind: 'type', role: 'type', record: true },
+  LabeledRecordTypeDecl: { kind: 'type', role: 'type', record: true },
 };
 
 /** Nonterminals that close the scope of the variables declared inside them. */

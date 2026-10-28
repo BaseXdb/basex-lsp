@@ -15,6 +15,12 @@ function commit() {
   try { return git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '+local changes' : ''); } catch { return 'unknown'; }
 }
 
+/** The timestamp of the build (UTC, to the second): that of the commit, so that the same commit gives the same script, or the current time if the working tree has changes (the build of a developer, who wants to tell builds apart). */
+function buildTime() {
+  const now = new Date().toISOString().slice(0, 19) + 'Z';
+  try { return git('status', '--porcelain') ? now : new Date(git('show', '-s', '--format=%cI', 'HEAD')).toISOString().slice(0, 19) + 'Z'; } catch { return now; }
+}
+
 const read = file => readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n').trimEnd();
 /** The text as lines of a comment. */
 const block = text => text.split('\n').map(line => (' * ' + line).trimEnd()).join('\n');
@@ -22,9 +28,9 @@ const block = text => text.split('\n').map(line => (' * ' + line).trimEnd()).joi
 const apache = read('LICENSES').split(/^-{20,}$/m).map(section => section.trim()).find(section => section.startsWith('Apache License'));
 
 /** The notice that stays in the minified script (the \`!\` marks it as a legal comment), and what it was built from. */
-const banner = (built, language) => `/*!
+const banner = (built, date, language) => `/*!
  * BaseX editor (CodeMirror 6), for the DBA and the BaseX wiki.
- * Built from basex-lsp, commit ${built}; language support @basex/codemirror-lang-xquery ${language}.
+ * Built from basex-lsp, commit ${built}, ${date}; language support @basex/codemirror-lang-xquery ${language}.
  *
  * Bundled third-party libraries, all under the MIT License:
  *   CodeMirror 6, Lezer, @codemirror/lang-html, lang-javascript, lang-json, lang-markdown, lang-xml, @codemirror/theme-one-dark
@@ -66,12 +72,12 @@ ${block(apache)}
 /** Builds the script into `outfile`, and returns what it was built from. */
 export async function buildCm6(outfile) {
   outfile ??= path.join(root, 'dist', `basex-cm6-${JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version}.js`);
-  const built = commit(), language = JSON.parse(readFileSync(path.join(root, 'editors', 'codemirror', 'package.json'), 'utf8')).version;
+  const built = commit(), date = buildTime(), language = JSON.parse(readFileSync(path.join(root, 'editors', 'codemirror', 'package.json'), 'utf8')).version;
   await build({
     entryPoints: [path.join(root, 'editors', 'basex-cm6', 'src', 'entry.ts')], outfile,
     tsconfig: path.join(root, 'editors', 'basex-cm6', 'tsconfig.json'),   // where the language support is found: its source
     bundle: true, format: 'iife', platform: 'browser', target: 'es2020', minify: true, legalComments: 'none',
-    banner: { js: banner(built, language) },
+    banner: { js: banner(built, date, language) },
   });
   return { outfile, built, language };
 }

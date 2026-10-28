@@ -79,7 +79,7 @@ uses, and which does not analyze anything twice for it.
 
 The default style is added as `syntaxHighlighting(defaultHighlightStyle, { fallback: true })`: a style that you add is used instead, and
 `basicSetup` brings the same fallback. The marks carry the class that the highlight style of your editor gives to the Lezer tags `keyword`, `string`, `number`,
-`operator`, `comment`, `variableName`, `function(variableName)`, `namespace`, `typeName` and so on, and also a class
+`operator`, `comment`, `variableName`, `function(variableName)`, `typeName` and so on (`tagName` for element names, `name` for a prefix that is declared), and also a class
 `cm-xq-<type>` (for example `cm-xq-keyword`) for styling with CSS. The delimiters of tags (`<`, `</`, `>`, `/>`, and those of CDATA sections and processing instructions) have the Lezer tag `angleBracket`
 and the class `cm-xq-macro`. The uses of the name at the cursor, and the names in the two tags of an element when the cursor is on one
 of them, have the class `cm-xq-occurrence`.

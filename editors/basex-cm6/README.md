@@ -20,4 +20,4 @@ npm run package:cm6    # typecheck, then the same
 ```
 
 The CI job `package:cm6` keeps `dist/basex-cm6-<version>.js` as an artifact; its banner holds the notices and the full license texts (MIT, BSD 3-Clause, Apache 2.0), so the script is all that is needed. The banner of the script names the commit of this repository that it was built from
-(`+local changes` for a build from a modified working tree): when BaseX takes a new script (into the static files of the DBA), record that commit.
+(`+local changes` for a build from a modified working tree) and the time of the build (UTC): that of the commit, or the current time for a modified working tree, so that the script of a commit is always the same: when BaseX takes a new script (into the static files of the DBA), record that commit.

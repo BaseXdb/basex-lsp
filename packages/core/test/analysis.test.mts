@@ -11,14 +11,14 @@ function show(text: string) {
 
 test('names get their role from context', () => {
   assert.deepEqual(show('declare function local:f($a as xs:integer) { fn:count($a) + 1 }'), [
-    'keyword:declare', 'keyword:function', 'namespace:local', 'function:f', 'variable:$a', 'keyword:as',
-    'namespace:xs', 'type:integer', 'namespace:fn', 'function:count', 'variable:$a', 'operator:+', 'number:1',
+    'keyword:declare', 'keyword:function', 'function:local:f', 'variable:$a', 'keyword:as',
+    'type:xs:integer', 'function:fn:count', 'variable:$a', 'operator:+', 'number:1',
   ]);
 });
 
 test('a function name is known before its call or body is complete', () => {
-  assert.deepEqual(show('declare function local:f($a) { fn:count(').slice(2, 4), ['namespace:local', 'function:f']);
-  assert.deepEqual(show('fn:count('), ['namespace:fn', 'function:count']);
+  assert.deepEqual(show('declare function local:f($a) { fn:count(').slice(2, 3), ['function:local:f']);
+  assert.deepEqual(show('fn:count('), ['function:fn:count']);
 });
 
 test('keywords in the role of names are names', () => {
@@ -93,7 +93,7 @@ test('URIQualifiedName function names are declared and coloured', () => {
   const text = 'declare function Q{}map() { Q{http://x}f() };';
   const result = analyze(text);
   assert.deepEqual(result.declarations.map(d => [d.kind, d.name]), [['function', 'Q{}map']]);
-  assert.deepEqual(show(text).filter(t => t.startsWith('function:')), ['function:map', 'function:f']);
+  assert.deepEqual(show(text).filter(t => t.startsWith('function:')), ['function:Q{}map', 'function:Q{http://x}f']);
 });
 
 test('folding ranges: closing delimiters stay visible, comments fold inclusively, one range per start line', () => {
@@ -298,4 +298,10 @@ test('tokenize is the tokens of analyze, from the parse alone', () => {
   for (const text of [
     'let $x := 1 return $x', '(: a\nmulti-line comment :) 1', '"a\nb", <a b="{ $x }">text &amp; { 1 }</a>', 'declare namespace p = "urn:p";\np:f(), Q{urn:x}g(1)', 'for $x in (1, 2 return', '', '  \n ',
   ]) assert.deepEqual(tokenize(text), analyze(text).tokens, JSON.stringify(text));
+});
+
+test('computed element and attribute names are coloured like the direct ones', () => {
+  const roles = (text: string) => show(text).filter(t => /^(class|property):/.test(t));
+  assert.deepEqual(roles("element a:b {1}, attribute a:b {2}"), ['class:a:b', 'property:a:b']);
+  assert.deepEqual(roles("<a:b c:d='1'/>"), ['class:a:b', 'property:c:d']);
 });

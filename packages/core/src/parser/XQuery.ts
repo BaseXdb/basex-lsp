@@ -1,4 +1,4 @@
-// This file was generated on Wed Oct 21, 2026 09:12 (UTC+02) by REx v6.3-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
+// This file was generated on Wed Oct 28, 2026 20:45 (UTC+01) by REx v6.3-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
 // REx command line: -glalr 1 -ambiguity shift -tree -typescript -name XQuery ../../../../grammar/XQuery-Full-Text-Update-BaseX-40.ebnf
 
 export namespace XQuery
@@ -241,6 +241,7 @@ export namespace XQuery
     public input!: string;
     public size!: number;
     public maxId!: number;
+    public pool: StackNode | null = null;
 
     public static goTo(nonterminal: number, state: number): number
     {
@@ -7973,7 +7974,7 @@ export namespace XQuery
       "ParamListWithDefaults",
       "ParamWithDefault",
       "ItemTypeDecl",
-      "NominativeRecordTypeDecl",
+      "LabeledRecordTypeDecl",
       "ExtendedFieldDeclaration",
       "OptionDecl",
       "MainModule",
@@ -7986,9 +7987,10 @@ export namespace XQuery
   class StackNode
   {
     public state: number;
-    private code: number;
+    public code: number;
     public pos: number;
     public link: StackNode | null;
+    public shared: boolean = false;
 
     constructor(state: number, code: number, pos: number, link: StackNode | null)
     {
@@ -8298,6 +8300,7 @@ export namespace XQuery
         var shift = -1;
         var reduce = -1;
         var symbols = -1;
+        var pos = -1;
         switch (this.action & 7)
         {
         case 1: // SHIFT
@@ -8332,6 +8335,12 @@ export namespace XQuery
           return Parser.ACCEPTED;
 
         case 7: // FORK
+          var s: StackNode | null = this.stack;
+          while (s != null && ! s.shared)
+          {
+            s.shared = true;
+            s = s.link;
+          }
           this.threads.offer(new ParsingThread().copy(this, Parser.APPENDIX[argument]));
           this.action = Parser.APPENDIX[argument + 1];
           return Parser.PARSING;
@@ -8357,12 +8366,29 @@ export namespace XQuery
               }
             }
             this.es = this.e1;
-            this.stack = new StackNode(this.state, lookback, this.b1, this.stack);
+            pos = this.b1;
             this.consume(this.l1);
           }
           else
           {
-            this.stack = new StackNode(this.state, lookback, this.bs, this.stack);
+            pos = this.bs;
+          }
+          if (reduce < 0)
+          {
+            if (this.parser.pool != null)
+            {
+              var node = this.parser.pool;
+              this.parser.pool = node.link;
+              node.state = this.state;
+              node.code = lookback;
+              node.pos = pos;
+              node.link = this.stack;
+              this.stack = node;
+            }
+            else
+            {
+              this.stack = new StackNode(this.state, lookback, pos, this.stack);
+            }
           }
           this.state = shift;
         }
@@ -8382,13 +8408,31 @@ export namespace XQuery
           }
           if (symbols > 0)
           {
-            for (var i = 1; i < symbols; i++)
+            var n = symbols;
+            if (shift >= 0)
             {
-              this.stack = this.stack.link!;
+              n -= 1;
             }
-            this.state = this.stack.state;
-            this.bs = this.stack.pos;
-            this.stack = this.stack.link!;
+            if (n > 0)
+            {
+              var node = this.stack;
+              for (var i = 0; i < n; i++)
+              {
+                node = this.stack;
+                this.stack = node.link!;
+                if (! node.shared)
+                {
+                  node.link = this.parser.pool;
+                  this.parser.pool = node;
+                }
+              }
+              this.state = node.state;
+              this.bs = node.pos;
+            }
+            else
+            {
+              this.bs = pos;
+            }
           }
           else
           {

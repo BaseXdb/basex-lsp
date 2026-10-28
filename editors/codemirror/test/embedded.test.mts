@@ -131,7 +131,7 @@ test('with xmlEntities, the character references of XML are what they stand for,
   const state = stateOf('<p>\n```xquery\nlet $o := $i =&gt; csv:parse($x) return $o\n```\n</p>', xmlMarkdownEntities);
   assert.deepEqual(withClass(state, 'tok-keyword'), ['let', 'return']);
   assert.ok(withClass(state, 'tok-operator').includes('=&gt;'), JSON.stringify(withClass(state, 'tok-operator')));   // the arrow, as one token with its reference
-  assert.ok(withClass(state, 'tok-namespace').includes('csv'));
+  assert.ok(withClass(state, 'tok-variableName').includes('csv:parse'));
   // a constructor, written as XML text has to write it
   const element = stateOf('<p>\n```xquery\n&lt;b a="x"/&gt;\n```\n</p>', xmlMarkdownEntities);
   assert.deepEqual(withClass(element, 'tok-punctuation').filter(text => text.includes('&')), ['&lt;', '/&gt;']);
