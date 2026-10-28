@@ -104,7 +104,7 @@ npm run clean            # remove the build artifacts: the out/ folders, what th
 npm run typecheck        # every package, with its own settings
 npm test                 # build, then the tests (node:test)
 npm run package:vscode   # typecheck + build + dist/basex-lsp-<version>.vsix
-npm run install:vscode   # package:vscode, then install the .vsix into VS Code (default profile)
+npm run install:vscode   # package:vscode, then install the .vsix into VS Code (default profile; `-- <profile>` for another one)
 npm run package:codemirror # typecheck + build + dist/basex-codemirror-lang-xquery-<version>.tgz
 npm run build:cm6        # dist/basex-cm6-<version>.js, the editor of the DBA, without the checks
 npm run package:cm6      # typecheck, then build:cm6
