@@ -9,7 +9,7 @@ export function signatureDom(signature: string, documentation?: string, active?:
   dom.className = 'cm-xquery-signature';
   dom.style.padding = '2px 6px';
   const pre = document.createElement('pre');
-  pre.style.cssText = 'margin: 0; white-space: pre-wrap; font-family: monospace';
+  pre.style.cssText = 'margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font-size: inherit; white-space: pre-wrap; font-family: monospace';   // a page may style `pre` as a box
   if (active) {
     const mark = document.createElement('strong');
     mark.textContent = signature.slice(active[0], active[1]);
