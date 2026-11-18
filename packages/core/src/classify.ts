@@ -1,5 +1,6 @@
 import { XQuery } from './parser/XQuery.ts';
-import type { Declaration, DeclarationKind, ElementBinding, Fold, Hint, Import, Literal, Occurrence, TagPair, TokenType } from './model.ts';
+import { validChar } from './errors.ts';
+import type { Declaration, DeclarationKind, ElementBinding, Fold, Hint, Import, Literal, Names, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
 export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean; content?: boolean }
@@ -98,6 +99,13 @@ function decodeReferences(text: string): string {
 }
 
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
+/** A declared record: its name (a type), the occurrence of the record that it extends, the function that it implies, and the fields that are its parameters. */
+interface RecordInfo {
+  type: Occurrence; base?: Occurrence; declaration: Declaration; occurrence: Occurrence;
+  own: { text: string; default: boolean }[];
+  fields?: { text: string; default: boolean }[]; unknown?: boolean;
+}
+
 interface Entry {
   first: number; last: number; name: boolean;
   args?: number;                                   // an argument list: the number of arguments
@@ -192,10 +200,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly parameters: { begin: number; end: number }[] = [];
   /** The names of the fields of records that have no default value, though an earlier field has one: the function that the record implies could not have the parameter. */
   readonly fieldsWithoutDefault: { begin: number; end: number; name: string }[] = [];
+  /** The character references to characters that XML 1.1 does not allow, in string literals and in element and attribute content. */
+  readonly invalidReferences: { begin: number; end: number; text: string }[] = [];
   /** The annotations and the `external` flag of declared variables, functions and types, by the position of their names. */
   readonly modifiers = new Map<number, Modifiers>();
-  /** The parameters of the functions that the declared records imply, by record name as written; undefined if they are not known (a record extends one that is not declared here). */
-  private readonly records = new Map<string, { text: string; default: boolean }[] | undefined>();
+  /** The declared records, with what the functions that they imply need: see `finishRecords`. */
+  private readonly recordList: RecordInfo[] = [];
   /** The names of elements and of attributes that the module writes: in constructors, in steps of paths, and in tests. */
   readonly elementNames = new Set<string>();
   readonly attributeNames = new Set<string>();
@@ -223,6 +233,17 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     // a name token may be claimed by its parent directly, e.g. a URIQualifiedName in a function name
     this.stack.push({ first: this.tokens.length, last: this.tokens.length, name: this.token(name, begin, end).type === 'name' });
     this.consumed = end;
+    if (name === 'CharRef' || name === 'StringLiteral') this.checkReferences(begin, end);
+  }
+
+  /** Remembers the character references in a token that name a character that XML 1.1 does not have. */
+  private checkReferences(begin: number, end: number): void {
+    const text = this.input.slice(begin, end);
+    if (!text.includes('&#')) return;
+    for (const m of text.matchAll(/&#(x[0-9A-Fa-f]+|[0-9]+);/g)) {
+      const digits = m[1], point = digits[0] === 'x' ? parseInt(digits.slice(1), 16) : parseInt(digits, 10);
+      if (!validChar(point)) this.invalidReferences.push({ begin: begin + m.index, end: begin + m.index + m[0].length, text: m[0] });
+    }
   }
 
   nonterminal(id: number, begin: number, end: number, count: number): void {
@@ -300,7 +321,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       const params = this.stack.slice(base).find(k => k.params)?.params;
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
       o.required = params?.required ?? 0;
-      if (record) this.constructorFunction(name, tokens[first].begin, tokens[n].end, begin, end, n, base);
+      if (record) this.constructorFunction(name, tokens[first].begin, tokens[n].end, begin, end, n, base, o);
     }
   }
 
@@ -309,15 +330,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
    * default value, and the record type as its result. It is declared at the name of the record, next to the type. The fields of the record that it extends
    * come first; the parameters without a default value come before the others. If that record is not declared here, its fields are not known, and neither is the function.
    */
-  private constructorFunction(name: string, nameBegin: number, nameEnd: number, begin: number, end: number, n: number, base: number): void {
+  private constructorFunction(name: string, nameBegin: number, nameEnd: number, begin: number, end: number, n: number, base: number, type: Occurrence): void {
     const all = this.stack.slice(base).filter(k => k.field);
-    let defaulted = false;   // fixed fields count, as in BaseX; the fields of the extended record do not
+    let defaulted = false;   // as in BaseX, only a field that is a parameter starts the defaults: not a fixed one, nor the fields of the extended record
     for (const k of all) {
-      if (k.field!.default) defaulted = true;
-      else if (defaulted) {
-        const at = k.first + (k.field!.fixed ? 1 : 0);
-        this.fieldsWithoutDefault.push({ begin: this.tokens[at].begin, end: this.tokens[at].end, name: this.text(at, at) });
-      }
+      if (k.field!.default) { if (!k.field!.fixed) defaulted = true; }
+      else if (defaulted) this.fieldsWithoutDefault.push({ begin: this.tokens[k.first].begin, end: this.tokens[k.first].end, name: this.text(k.first, k.first) });
     }
     const own = all.filter(k => !k.field!.fixed).map(k => {
       let field = '$';   // the tokens of the field, as in a signature: no comments, a gap is one space
@@ -328,24 +346,54 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       return { text: field, default: k.field!.default };
     });
     const extended = this.tokens[n + 1] && this.text(n + 1, n + 1) === 'extends';
-    const inherited = extended ? this.records.get(this.text(n + 2, n + 2)) : [];
-    const fields = inherited ? [...inherited, ...own] : undefined;
-    if (fields) fields.splice(0, fields.length, ...fields.filter(f => !f.default), ...fields.filter(f => f.default));
-    this.records.set(name, fields);
-    if (extended) this.occurrence('type', false, this.tokens[n + 2].begin, n + 2, n + 2);
-    if (!fields) return;
-    let detail = '(';
-    const parameters: [number, number][] = [];
-    for (const f of fields) {
-      if (parameters.length) detail += ', ';
-      parameters.push([detail.length, detail.length + f.text.length]);
-      detail += f.text;
+    let base_: Occurrence | undefined;
+    if (extended) base_ = this.occurrence('type', false, this.tokens[n + 2].begin, n + 2, n + 2);
+    // the signature is completed by `finishRecords`, once the names are known: the record that is extended may be declared later, or be named with another prefix
+    const declaration: Declaration = { kind: 'function', name, detail: '', parameters: [], begin, end, nameBegin, nameEnd, implicit: true };
+    this.declarations.push(declaration);
+    const occurrence = this.occurrence('function', true, nameBegin, n, n, 0);
+    occurrence.record = true;
+    this.recordList.push({ type, base: base_, declaration, occurrence, own });
+  }
+
+  /**
+   * Completes the functions that the record declarations imply, with the names expanded: the fields of the record that a record extends come first, and the
+   * parameters without a default value come before the others. If the record that is extended is not declared here (or extends itself), its fields are not known,
+   * and neither is the function: it is dropped. Call before the occurrences are resolved.
+   */
+  finishRecords(names: Names): void {
+    const byKey = new Map<string, RecordInfo>();
+    for (const r of this.recordList) byKey.set(names.key(r.type), r);
+    const fieldsOf = (r: RecordInfo, visiting: Set<RecordInfo>): { text: string; default: boolean }[] | undefined => {
+      if (r.fields !== undefined || r.unknown) return r.fields;
+      let inherited: { text: string; default: boolean }[] | undefined = [];
+      if (r.base) {
+        const parent = byKey.get(names.key(r.base));
+        inherited = parent && !visiting.has(parent) ? fieldsOf(parent, new Set(visiting).add(r)) : undefined;
+      }
+      if (inherited) r.fields = [...inherited, ...r.own].sort((a, b) => Number(a.default) - Number(b.default));   // stable: the order within each group stays
+      else r.unknown = true;
+      return r.fields;
+    };
+    for (const r of this.recordList) {
+      const fields = fieldsOf(r, new Set([r]));
+      if (!fields) {
+        this.declarations.splice(this.declarations.indexOf(r.declaration), 1);
+        this.occurrences.splice(this.occurrences.indexOf(r.occurrence), 1);
+        continue;
+      }
+      let detail = '(';
+      const parameters: [number, number][] = [];
+      for (const f of fields) {
+        if (parameters.length) detail += ', ';
+        parameters.push([detail.length, detail.length + f.text.length]);
+        detail += f.text;
+      }
+      r.declaration.detail = `${detail}) as ${r.declaration.name}`;
+      r.declaration.parameters = parameters;
+      r.occurrence.arity = fields.length;
+      r.occurrence.required = fields.filter(f => !f.default).length;
     }
-    detail += `) as ${name}`;
-    this.declarations.push({ kind: 'function', name, detail, parameters, begin, end, nameBegin, nameEnd, implicit: true });
-    const o = this.occurrence('function', true, nameBegin, n, n, fields.length);
-    o.required = fields.filter(f => !f.default).length;
-    o.record = true;
   }
 
   /** The content of a string literal token: its extent within the quotes, and its value, i.e. without doubled quotes and character references. */

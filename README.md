@@ -11,7 +11,7 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 
 - **Syntax highlighting** from the parser itself, not from regular expressions: keywords used as names (`<return/>`,
   `$for`) are names, and functions, variables, types, namespaces and attributes are told apart.
-- **Syntax errors** with the position and the expected tokens, as you type (`XPST0003`).
+- **Syntax errors** with the position, as you type (`XPST0003`), worded as BaseX words them (`packages/core/src/errors.ts` ports the post-processing of its parser; `test/shared/syntax-errors.json` holds the cases that both must agree on).
 - **Static errors** that BaseX would report before it runs the query, with its codes, where the text has no syntax error:
   `XPST0008` (undeclared variable), `XPST0017` (unknown function, or one that has another number of arguments), `XPST0051` (unknown type, except in the type annotations of schema-aware element and attribute tests), `XPST0081` (a namespace
   prefix that is not declared), `XQST0034` (a function that is declared twice, which includes the constructor function of a record), `XQST0148` (a field of a record without a default value after one that has it), and `XQST0059` (a module that is not found, see [Modules and the repository](#modules-and-the-repository)).

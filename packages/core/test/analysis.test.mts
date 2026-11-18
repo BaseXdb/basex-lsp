@@ -49,11 +49,11 @@ test('splits at line ends (LF, CRLF, CR)', () => {
 
 test('errors: message and range', () => {
   const errors = (text: string) => analyze(text).errors;
-  assert.deepEqual(errors('for $x in (1,2 return $x'), [{ begin: 15, end: 21, message: "Unexpected 'return'; expected ')'" }]);
-  assert.deepEqual(errors('1 2'), [{ begin: 2, end: 3, message: "Unexpected '2'" }]);
-  assert.deepEqual(errors('(: open'), [{ begin: 0, end: 7, message: 'Unterminated comment' }]);
+  assert.deepEqual(errors('for $x in (1,2 return $x'), [{ begin: 15, end: 21, message: "Expecting ')', found 'return'." }]);
+  assert.deepEqual(errors('1 2'), [{ begin: 2, end: 3, message: "Unexpected '2'." }]);
+  assert.deepEqual(errors('(: open'), [{ begin: 0, end: 7, message: 'Unclosed XQuery comment (: ...' }]);
   // at the end of the text, the error points at the last character
-  assert.deepEqual(errors('let $x := '), [{ begin: 8, end: 9, message: 'Unexpected end of query' }]);
+  assert.deepEqual(errors('let $x := '), [{ begin: 8, end: 9, message: "Expecting expression after ':='." }]);
 });
 
 test('errors: no errors for valid, empty or comment-only text', () => {
@@ -67,9 +67,9 @@ test('errors: follow-on errors are suppressed until some lines were parsed after
 });
 
 test('errors: characters the parser rejects, and ends after a surrogate pair', () => {
-  assert.deepEqual(analyze(' 1').errors, [{ begin: 0, end: 1, message: "Unexpected 'U+00A0'" }]);
-  assert.deepEqual(analyze('1 + 2').errors[0], { begin: 3, end: 4, message: "Unexpected 'U+00A0'" });
-  assert.deepEqual(analyze('<a>\u{1F600}').errors[0], { begin: 3, end: 5, message: 'Unexpected end of query' });
+  assert.deepEqual(analyze(' 1').errors, [{ begin: 0, end: 1, message: "Syntax error, found 'NO-BREAK SPACE'." }]);
+  assert.deepEqual(analyze('1 + 2').errors[0], { begin: 3, end: 4, message: "Syntax error, found 'NO-BREAK SPACE'." });
+  assert.deepEqual(analyze('<a>\u{1F600}').errors[0], { begin: 3, end: 5, message: 'Incomplete expression.' });
 });
 
 test('declarations of the prolog, with the range of their names', () => {

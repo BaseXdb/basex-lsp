@@ -313,7 +313,7 @@ function validate(document: TextDocument) {
         range: rangeOf(document, e.begin, e.end),
         message: e.message,
         severity: DiagnosticSeverity.Error,
-        code: 'XPST0003',   // static error: syntax error
+        code: e.code ?? 'XPST0003',   // static error: syntax error
         source: 'xquery',
       })),
       ...[...analysis.problems, ...importedProblems(analysis, document.uri, loadModule, repository)].map(p => ({

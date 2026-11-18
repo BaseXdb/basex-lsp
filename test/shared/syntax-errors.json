@@ -1,0 +1,429 @@
+{
+ "comment": "Syntax errors of the query parser of BaseX (RExErrorMessageTest): the query, the name of the message (QueryError), the 1-based column of its position, and a text that the message contains. BaseX and basex-lsp must agree on these. The cases after RExErrorMessageTest were added here, and may be missing there. The cases from `() follows-or-is` on were taken from the comparison of the REx parser of BaseX with the manual one over the QT4 test suite (basex/tmp/report-new.md), where BaseX's messages are those of the REx parser.",
+ "cases": [
+  {
+   "query": "true(",
+   "kind": "WRONGCHAR_X_X"
+  },
+  {
+   "query": "true(1",
+   "kind": "WRONGCHAR_X_X"
+  },
+  {
+   "query": "true(1 2)",
+   "kind": "WRONGCHAR_X_X"
+  },
+  {
+   "query": "true(1,",
+   "kind": "INCOMPLETE"
+  },
+  {
+   "query": "true(,",
+   "kind": "WRONGCHAR_X_X"
+  },
+  {
+   "query": "{ 'a': 2 } => map:keys() ! 1",
+   "kind": "QUERYEND_X"
+  },
+  {
+   "query": "[ 1 ] => array:size() ! 1",
+   "kind": "QUERYEND_X"
+  },
+  {
+   "query": "<a/>/attribute::b ! 1 1",
+   "kind": "QUERYEND_X"
+  },
+  {
+   "query": "{ { }?a : 1 } 2",
+   "kind": "QUERYEND_X"
+  },
+  {
+   "query": "<local:a/>/self::local :*",
+   "kind": "QUERYEND_X"
+  },
+  {
+   "query": "for x in 1 return x",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 5
+  },
+  {
+   "query": "let x := 1 return x",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 5
+  },
+  {
+   "query": "for $x in 1 where if group by $x retrun $x",
+   "kind": "FLWORRETURN",
+   "column": 34
+  },
+  {
+   "query": "return 1",
+   "kind": "UNEXPRETURN",
+   "column": 8
+  },
+  {
+   "query": "copy x := <a/> modify () return x",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 6
+  },
+  {
+   "query": "delete $x",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 8
+  },
+  {
+   "query": "insert $a into $b",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 8
+  },
+  {
+   "query": "rename $a as 'b'",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 8
+  },
+  {
+   "query": "replace $a with $b",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 9
+  },
+  {
+   "query": "element a 1",
+   "kind": "WRONGCHAR_X_X",
+   "column": 11
+  },
+  {
+   "query": "element { 1 }",
+   "kind": "WRONGCHAR_X_X",
+   "column": 14
+  },
+  {
+   "query": "attribute a 1",
+   "kind": "WRONGCHAR_X_X",
+   "column": 13
+  },
+  {
+   "query": "text 1",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 6
+  },
+  {
+   "query": "comment 'x' 1",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 9
+  },
+  {
+   "query": "function $x { $x }",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 10
+  },
+  {
+   "query": "fn $x { $x }",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 4
+  },
+  {
+   "query": "if/a 1",
+   "kind": "QUERYEND_X",
+   "column": 7
+  },
+  {
+   "query": "if/child::a 1",
+   "kind": "QUERYEND_X",
+   "column": 14
+  },
+  {
+   "query": "for $x in 1 count $c retrun $x",
+   "kind": "FLWORRETURN",
+   "column": 22
+  },
+  {
+   "query": "map { } 1",
+   "kind": "QUERYEND_X",
+   "column": 10
+  },
+  {
+   "query": "1 instance of empty-sequence() 2",
+   "kind": "QUERYEND_X",
+   "column": 33
+  },
+  {
+   "query": "<a/>/text = 1 2",
+   "kind": "QUERYEND_X",
+   "column": 16
+  },
+  {
+   "query": "<a/>/functions 1",
+   "kind": "QUERYEND_X",
+   "column": 17
+  },
+  {
+   "query": "fn:abs(1) 2",
+   "kind": "QUERYEND_X",
+   "column": 12
+  },
+  {
+   "query": "<a/>/element(a) 1",
+   "kind": "QUERYEND_X",
+   "column": 18
+  },
+  {
+   "query": "1; 2",
+   "kind": "QUERYSEMI",
+   "column": 3
+  },
+  {
+   "query": "1 = 1 ? 2 : 3",
+   "kind": "QUERYEND_X",
+   "column": 12
+  },
+  {
+   "query": "1 == 2",
+   "kind": "EXPECTAFTER_X_X",
+   "column": 4
+  },
+  {
+   "query": "(1 && 2)",
+   "kind": "WRONGCHAR_X_X",
+   "column": 4
+  },
+  {
+   "query": "try { 1 } catch { 2 }",
+   "kind": "SYNTAX_X",
+   "column": 17
+  },
+  {
+   "query": "if (1) 2 else 3",
+   "kind": "WRONGCHAR_X_X",
+   "column": 8
+  },
+  {
+   "query": "insert node $a in $b",
+   "kind": "SYNTAX_X",
+   "column": 16
+  },
+  {
+   "query": "1 instance of empty-sequence x",
+   "kind": "QUERYEND_X",
+   "column": 31
+  },
+  {
+   "query": "for $x in 1 where return $x",
+   "kind": "FLWORRETURN",
+   "column": 26
+  },
+  {
+   "query": "for $x in",
+   "kind": "INCOMPLETE",
+   "column": 10
+  },
+  {
+   "query": "1 !",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after '!'"
+  },
+  {
+   "query": "1 to",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'to'"
+  },
+  {
+   "query": "1 ||",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after '||'"
+  },
+  {
+   "query": "1 +",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after '+'"
+  },
+  {
+   "query": "1 div",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'div'"
+  },
+  {
+   "query": "1 =",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after '='"
+  },
+  {
+   "query": "1 eq",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'eq'"
+  },
+  {
+   "query": "1 is",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'is'"
+  },
+  {
+   "query": "1 and",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'and'"
+  },
+  {
+   "query": "1 or",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after 'or'"
+  },
+  {
+   "query": "1 ,",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "1 otherwise",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "1 ->",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "some x in 1 satisfies x",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting '$' after 'some'"
+  },
+  {
+   "query": "switch 1 case 1 return 2 default return 3",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting '(' after 'switch'"
+  },
+  {
+   "query": "map a",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting '{' after 'map'"
+  },
+  {
+   "query": "for $x in 1 count c return 1",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting '$', found 'c'"
+  },
+  {
+   "query": "some $x in 1 where $x",
+   "kind": "WRONGCHAR_X_X",
+   "text": "found 'where'"
+  },
+  {
+   "query": "1 instance xs:integer",
+   "kind": "WRONGCHAR_X_X",
+   "text": "found 'xs:integer'"
+  },
+  {
+   "query": "1 => 1",
+   "kind": "SYNTAX_X",
+   "text": "found '1'"
+  },
+  {
+   "query": "1 =>",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "1 cast as 2",
+   "kind": "SYNTAX_X",
+   "text": "found '2'"
+  },
+  {
+   "query": "1e",
+   "kind": "NUMBER_X",
+   "text": "Incomplete number: '1e'"
+  },
+  {
+   "query": "1x",
+   "kind": "NUMBER_X",
+   "text": "Incomplete number: '1'"
+  },
+  {
+   "query": "1 + 2e+",
+   "kind": "NUMBER_X",
+   "text": "Incomplete number: '2e+'"
+  },
+  {
+   "query": "\"a&x;\"",
+   "kind": "INVENTITY_X",
+   "text": "Invalid entity: '&x;'"
+  },
+  {
+   "query": "<a>&b;</a>",
+   "kind": "INVENTITY_X",
+   "text": "Invalid entity: '&b;'"
+  },
+  {
+   "query": "(: open",
+   "kind": "COMCLOSE"
+  },
+  {
+   "query": "1 ?: 2",
+   "kind": "KEYSPEC_X",
+   "column": 4
+  },
+  {
+   "query": "<a foo=\"1\"fb=\"1\"/>",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting '/>' or '>', found 'fb'"
+  },
+  {
+   "query": "<?xml?>",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting '?>', found 'l'"
+  },
+  {
+   "query": "() follows-or-is",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "nametest/",
+   "kind": "EXPECTAFTER_X_X",
+   "text": "Expecting expression after '/'"
+  },
+  {
+   "query": "/*/",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "<ncname></ ncname>",
+   "kind": "SYNTAX_X",
+   "text": "Syntax error, found 'SPACE'"
+  },
+  {
+   "query": "declare copy-namespaces no-inherit, no-preserve; 1 eq 1",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting 'no-preserve' or 'preserve', found 'no-inherit'"
+  },
+  {
+   "query": "xquery version \"1.0\" default; 1",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting ';' or 'encoding', found 'default'"
+  },
+  {
+   "query": "1e-2.1.1",
+   "kind": "SYNTAX_X",
+   "text": "Syntax error, found '1e-2.1.1'"
+  },
+  {
+   "query": "declare decimal-format local:df minus-sign=\"-\" currency-symbol=\"\u00a4\"; 1",
+   "kind": "SYNTAX_X",
+   "text": "Syntax error, found 'currency-symbol'"
+  },
+  {
+   "query": "declare default function namespace \"http://www.w3.org/2005/xquery-local-functions\"; declare function namespace-node() { 1 }; 1",
+   "kind": "SYNTAX_X",
+   "text": "Syntax error, found 'namespace-node'"
+  },
+  {
+   "query": "declare namespace ex = \"http://example.com/\"; (# ex:name ",
+   "kind": "INCOMPLETE",
+   "text": "Incomplete expression"
+  },
+  {
+   "query": "-22 => ordered{abs#1}()",
+   "kind": "WRONGCHAR_X_X",
+   "text": "Expecting '#' or '(', found '{'"
+  }
+ ]
+}

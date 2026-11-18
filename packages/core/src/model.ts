@@ -17,7 +17,8 @@ export type TokenType = (typeof tokenTypes)[number];
 export interface Token { line: number; start: number; length: number; type: TokenType }
 
 /** A syntax error. */
-export interface ParseError { begin: number; end: number; message: string }
+/** A syntax error; `code` is the error code of XQuery if it is not XPST0003. */
+export interface ParseError { begin: number; end: number; message: string; code?: string }
 
 /** Lines `startLine..endLine` can be folded; the first line stays visible. */
 export interface FoldingRange { startLine: number; endLine: number; kind?: 'comment' }

@@ -10,7 +10,7 @@ const LOCAL = 'http://www.w3.org/2005/xquery-local-functions';
 const ERR = 'http://www.w3.org/2005/xqt-errors';
 
 /** What the classifier has found out about the module besides the analysis. */
-export type Facts = Pick<Classifier, 'prefixes' | 'schemas' | 'annotations' | 'library' | 'fieldsWithoutDefault'>;
+export type Facts = Pick<Classifier, 'prefixes' | 'schemas' | 'annotations' | 'library' | 'fieldsWithoutDefault' | 'invalidReferences'>;
 
 /** The text of the allowed arities, as BaseX words it: `1`, `1 or 2`, `1-3`, `at least 2`; a negative arity is a minimum. */
 export function arityText(arities: number[]): string {
@@ -119,6 +119,9 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
 
   // XQST0148: a field of a record without a default value after one that has it (the implied function could not have the parameter)
   for (const f of facts.fieldsWithoutDefault) problems.push({ begin: f.begin, end: f.end, code: 'XQST0148', message: `Field must have a default value, as an earlier field has one: ${f.name}.` });
+
+  // XQST0090: a character reference to a character that XML does not allow
+  for (const r of facts.invalidReferences) problems.push({ begin: r.begin, end: r.end, code: 'XQST0090', message: `Invalid XML character: ${r.text}.` });
 
   return problems.sort((a, b) => a.begin - b.begin || a.end - b.end);
 }

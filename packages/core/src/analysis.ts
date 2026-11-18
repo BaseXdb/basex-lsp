@@ -1,5 +1,6 @@
 import { XQuery } from './parser/XQuery.ts';
 import { Classifier } from './classify.ts';
+import { explain, extentOf } from './errors.ts';
 import { namesOf, resolve } from './navigate.ts';
 import { hasFnFunction } from './functions.ts';
 import { findProblems } from './problems.ts';
@@ -9,37 +10,9 @@ import type { Analysis, Fold, FoldingRange, ParseError, Token, TokenType } from 
 /** An error is reported only after this many lines were parsed since the last restart; others are follow-ons. */
 const RESYNC_LINES = 2;
 
-const EXPECTED_NAMES: Record<string, string> = {
-  StringLiteral: 'string', IntegerLiteral: 'number', DecimalLiteral: 'number', DoubleLiteral: 'number',
-  NonKeywordQName: 'name', UnreservedNCName: 'name', URIQualifiedName: 'name', EOF: 'end of query',
-};
-const NOISE = new Set(['S', "'(:'", "':)'", 'CommentContents']);
-
-/** The extent of an error: the end of the text where the parser does not tell (it does not for an unterminated comment). */
-const extentOf = (e: XQuery.ParseException, text: string): [number, number] => [e.getBegin() ?? text.length, e.getEnd() ?? text.length];
-
 function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string, consumed: number): ParseError | undefined {
-  const [begin, end] = extentOf(e, text);
-
-  const tokens = parser.getExpectedTokenSet(e);
-  const expected = [...new Set(tokens.filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
-  const hint = expected.length > 0 && expected.length <= 5 ? `; expected ${expected.join(' or ')}` : '';
-  if (tokens.includes("':)'")) {
-    const open = text.lastIndexOf('(:', begin);
-    return { begin: open < 0 ? begin : open, end: text.length, message: 'Unterminated comment' };
-  }
-  const token = parser.getOffendingToken(e);   // null for lexical errors, which only know the position
-  if (token === 'EOF' || begin >= text.length) {   // at the end: point at the last character before it
-    if (consumed === 0) return undefined;   // nothing but whitespace and comments: an empty query is not worth an error
-    let last = text.slice(0, begin).search(/\S\s*$/);
-    if (last > 0 && /[\uDC00-\uDFFF]/.test(text[last]) && /[\uD800-\uDBFF]/.test(text[last - 1])) last--;   // surrogate pair
-    const size = last < 0 ? 0 : String.fromCodePoint(text.codePointAt(last)!).length;
-    return { begin: Math.max(last, 0), end: Math.max(last, 0) + size, message: 'Unexpected end of query' + hint };
-  }
-  let found = token != null ? text.slice(begin, end) : /^\S*/.exec(text.slice(begin, begin + 40))![0];
-  if (found === '') found = String.fromCodePoint(text.codePointAt(begin)!);   // a character the parser rejects, e.g. a no-break space
-  const shown = /^[\s\p{C}]/u.test(found) ? `U+${found.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}` : found;
-  return { begin, end: begin + found.length, message: `Unexpected '${shown}'${hint}` };
+  const issue = explain(parser, e, text, consumed);
+  return issue && { begin: issue.begin, end: issue.end, message: issue.message, ...(issue.code === 'XPST0003' ? {} : { code: issue.code }) };
 }
 
 /** The offsets at which the lines of the text begin; a line break is a line feed, a carriage return and a line feed, or a lone carriage return. */
@@ -222,6 +195,7 @@ export function analyze(text: string): Analysis {
   const out = lineTokens(text, lineStarts, spans);
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults, classifier.bindings);
+  classifier.finishRecords(names);
   resolve(occurrences, names, hasFnFunction);
   return { tokens: out, spans, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }

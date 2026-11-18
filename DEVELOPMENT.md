@@ -111,6 +111,7 @@ npm run package:cm6      # typecheck, then build:cm6
 npm run eclipse:libs     # download the jars that the Eclipse plugin is compiled against, into out/eclipse-libs
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs a JDK, and those jars or ECLIPSE_HOME)
 npm run build:web        # the playground: apps/web/out/index.html
+REX_REPORT=<path> npm test   # also compares the syntax errors with those of the REx parser of BaseX, over the report that BaseX writes (`basex/tmp/report-new.md`)
 npm run rebuild          # everything from scratch: clean, typecheck, test (which builds), then all deliverables in dist/ (.vsix, .tgz, DBA script, Eclipse jar) and the playground
 npm run version          # check that all manifests have the version of the root package.json
 npm run version set 0.2.0  # set the version everywhere

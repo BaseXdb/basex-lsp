@@ -22,7 +22,7 @@ export function diagnosticsOf(state: EditorState): Diagnostic[] {
       ...range(e.begin, e.end),
       severity: 'error',
       message: e.message,
-      source: 'XPST0003',   // the static error: a syntax error
+      source: e.code ?? 'XPST0003',   // the static error: a syntax error
     })),
     ...problems.map((p): Diagnostic => ({ ...range(p.begin, p.end), severity: 'error', message: p.message, source: p.code })),
     ...warnings.map((w): Diagnostic => ({ ...range(w.begin, w.end), severity: w.severity, message: w.message, source: w.code })),

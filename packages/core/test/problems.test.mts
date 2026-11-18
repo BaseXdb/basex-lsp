@@ -187,14 +187,37 @@ test('XPST0017: a record that extends another has the fields of that one first, 
   assert.deepEqual(problems(records + '1 instance of local:q'), []);
   // the fields of a record that is not declared here are not known: no arity is judged (the unknown type is reported)
   assert.deepEqual(problems('declare record local:q extends local:p(z := 0); local:q(1, 2, 3, 4)').map(p => p.slice(0, 8)), ['XPST0051']);
+  // the extended record may be declared later, or be named by another prefix of its namespace
+  const later = 'declare record local:b extends local:a(z); declare record local:a(x, y); ';
+  assert.deepEqual(problems(later + 'local:b(1, 2, 3)'), []);
+  assert.deepEqual(problems(later + 'local:b(1, 2)'), ['XPST0017 local:b: 2 arguments supplied, 3 expected. [local:b]']);
+  const prefixes = 'declare namespace p = "urn:p"; declare namespace q = "urn:p"; declare record p:a(x, y); declare record p:b extends q:a(z); ';
+  assert.deepEqual(problems(prefixes + 'p:b(1, 2, 3)'), []);
+  assert.equal(problems(prefixes + 'p:b(1)').length, 1);
+  // a cycle has no known fields
+  assert.deepEqual(problems('declare record local:a extends local:b(x); declare record local:b extends local:a(y); local:a(1, 2, 3, 4)').map(p => p.slice(0, 8)), []);
   // the default values of the extended record do not make the fields of the declaration need one: XQST0148 looks at those only
   assert.deepEqual(problems('declare record local:p(x := 1); declare record local:q extends local:p(y); 1'), []);
 });
 
 test('XQST0148: a field of a record needs a default value if an earlier one has it, fixed fields included', () => {
   assert.deepEqual(problems('declare record local:r(a := 1, b); 1'), ['XQST0148 Field must have a default value, as an earlier field has one: b. [b]']);
+  // a fixed field is no parameter: it does not start the defaults
   assert.deepEqual(problems('declare record local:r(a, b := 1, %fixed c := 2, d as xs:integer, e := 3); 1').map(p => p.slice(0, 7)), ['XQST014']);
-  assert.deepEqual(problems('declare record local:r(%fixed a := 1, b); 1').length, 1);
+  assert.deepEqual(problems('declare record local:r(%fixed a := 1, b); 1'), []);
+  assert.deepEqual(problems('declare record local:r(a := 1, %fixed c := 2, d); 1').map(p => p.slice(0, 7)), ['XQST014']);
   assert.deepEqual(problems('declare record local:r(a, b := 1, c := 2); 1'), []);
-  assert.deepEqual(problems('declare record local:r("a b" as xs:string, c := 1); local:r("x")'), []);   // BaseX takes string literals as field names
+  // field names are NCNames in the grammar: a string literal is a syntax error, and not a field name as it once was
+  assert.ok(analyze('declare record local:r("a b" as xs:string, c := 1); 1').errors.length > 0);
 });
+
+test('XQST0090: character references must name characters of XML 1.1, in strings and in content', () => {
+  const invalid = (query: string) => { assert.deepEqual(analyze(query).errors, [], query); return problems(query); };
+  assert.deepEqual(invalid("'&#0;'"), ['XQST0090 Invalid XML character: &#0;. [&#0;]']);
+  assert.equal(invalid('"&#xFFFE;"').length, 1);
+  assert.equal(invalid("'&#xD800;'").length, 1);
+  assert.equal(invalid("'&#x110000;'").length, 1);
+  assert.equal(invalid('<a>&#0;</a>').length, 1);
+  assert.equal(invalid("<a b='&#0;'/>").length, 1);
+  assert.deepEqual(invalid("'&#12;&#x1;&#x7F;', <a b='&#xC;'>&#12;</a>"), []);
+})

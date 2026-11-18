@@ -88,7 +88,7 @@ test('diagnostics are published on open and change, and cleared on fix and close
     assert.equal(opened.diagnostics.length, 1);
     assert.deepEqual(opened.diagnostics[0].range, { start: { line: 0, character: 8 }, end: { line: 0, character: 9 } });
     assert.equal(opened.diagnostics[0].code, 'XPST0003');
-    assert.equal(opened.diagnostics[0].message, 'Unexpected end of query');
+    assert.equal(opened.diagnostics[0].message, "Expecting expression after ':='.");
 
     s.send({ method: 'textDocument/didChange', params: { textDocument, contentChanges: [{ text: 'let $x := 1 return $x' }] } });
     assert.deepEqual((await s.notification('textDocument/publishDiagnostics')).diagnostics, []);
