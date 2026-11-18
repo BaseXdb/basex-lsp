@@ -15,8 +15,11 @@ const EXPECTED_NAMES: Record<string, string> = {
 };
 const NOISE = new Set(['S', "'(:'", "':)'", 'CommentContents']);
 
+/** The extent of an error: the end of the text where the parser does not tell (it does not for an unterminated comment). */
+const extentOf = (e: XQuery.ParseException, text: string): [number, number] => [e.getBegin() ?? text.length, e.getEnd() ?? text.length];
+
 function describe(parser: XQuery.Parser, e: XQuery.ParseException, text: string, consumed: number): ParseError | undefined {
-  const begin = e.getBegin(), end = e.getEnd();
+  const [begin, end] = extentOf(e, text);
 
   const tokens = parser.getExpectedTokenSet(e);
   const expected = [...new Set(tokens.filter(t => !NOISE.has(t)).map(t => EXPECTED_NAMES[t] ?? t))];
@@ -70,7 +73,7 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
       break;
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
-      const begin = e.getBegin(), token = parser.getOffendingToken(e);
+      const [begin, end] = extentOf(e, text), token = parser.getOffendingToken(e);
       if (errors.length === 0 || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
         const error = describe(parser, e, text, classifier.consumed);
         const last = errors[errors.length - 1];
@@ -78,7 +81,7 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
       }
       if (begin > from) from = begin;   // the rest may be a fresh start, e.g. a missing separator
       else if (token == null) from = begin + 1;
-      else { classifier.skipped(token, begin, e.getEnd()); from = Math.max(e.getEnd(), begin + 1); }
+      else { classifier.skipped(token, begin, end); from = Math.max(end, begin + 1); }
       if (from >= text.length) break;
       parser.reset(0, from, from);
     }

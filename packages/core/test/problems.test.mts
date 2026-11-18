@@ -166,20 +166,35 @@ test('XPST0051: types that are known are accepted', () => {
   assert.deepEqual(problems('declare default element namespace "##any"; 1 instance of foo'), ['XPST0051 Unknown type: foo. [foo]']);
 });
 
-test('XPST0017: a record declaration declares a function for its non-static fields; the defaults make arguments optional', () => {
-  const record = 'declare record local:c(r as xs:double, %static k as xs:string := "k", i as xs:double := 0, j := 1); ';
+test('XPST0017: a record declaration declares a function for its non-fixed fields; the defaults make arguments optional', () => {
+  const record = 'declare record local:c(r as xs:double, %fixed k as xs:string := "k", i as xs:double := 0, j := 1); ';
   assert.deepEqual(problems(record + 'local:c(1), local:c(1, 2), local:c(1, 2, 3)'), []);
   assert.deepEqual(problems(record + 'local:c()'), ['XPST0017 local:c: 0 arguments supplied, 1-3 expected. [local:c]']);
   assert.equal(problems(record + 'local:c(1, 2, 3, 4)').length, 1);
   assert.equal(problems(record + 'local:c#3').length, 0);
+  // `%` and `fixed` are two tokens: whitespace and comments may separate them
+  const spaced = 'declare record local:s(a, % (: c :) fixed k := 1, b := 0); ';
+  assert.deepEqual(problems(spaced + 'local:s(1), local:s(1, 2)'), []);
+  assert.equal(problems(spaced + 'local:s(1, 2, 3)').length, 1);
   // it must not overlap another function of the name
   assert.deepEqual(problems('declare record local:c(a, b); declare function local:c($x, $y) { 1 }; 1').map(p => p.slice(0, 8)), ['XQST0034']);
 });
 
-test('XQST0148: a field of a record needs a default value if an earlier one has it, static fields included', () => {
+test('XPST0017: a record that extends another has the fields of that one first, the parameters without a default before the others', () => {
+  const records = 'declare record local:p(x, y); declare record local:q extends local:p(z := 0); declare record local:r extends local:q(name, %fixed k := 1); ';
+  assert.deepEqual(problems(records + 'local:q(1, 2), local:q(1, 2, 3), local:r(1, 2, "n"), local:r(1, 2, "n", 4)'), []);
+  assert.deepEqual(problems(records + 'local:r(1, 2)'), ['XPST0017 local:r: 2 arguments supplied, 3 or 4 expected. [local:r]']);
+  assert.deepEqual(problems(records + '1 instance of local:q'), []);
+  // the fields of a record that is not declared here are not known: no arity is judged (the unknown type is reported)
+  assert.deepEqual(problems('declare record local:q extends local:p(z := 0); local:q(1, 2, 3, 4)').map(p => p.slice(0, 8)), ['XPST0051']);
+  // the default values of the extended record do not make the fields of the declaration need one: XQST0148 looks at those only
+  assert.deepEqual(problems('declare record local:p(x := 1); declare record local:q extends local:p(y); 1'), []);
+});
+
+test('XQST0148: a field of a record needs a default value if an earlier one has it, fixed fields included', () => {
   assert.deepEqual(problems('declare record local:r(a := 1, b); 1'), ['XQST0148 Field must have a default value, as an earlier field has one: b. [b]']);
-  assert.deepEqual(problems('declare record local:r(a, b := 1, %static c := 2, d as xs:integer, e := 3); 1').map(p => p.slice(0, 7)), ['XQST014']);
-  assert.deepEqual(problems('declare record local:r(%static a := 1, b); 1').length, 1);
+  assert.deepEqual(problems('declare record local:r(a, b := 1, %fixed c := 2, d as xs:integer, e := 3); 1').map(p => p.slice(0, 7)), ['XQST014']);
+  assert.deepEqual(problems('declare record local:r(%fixed a := 1, b); 1').length, 1);
   assert.deepEqual(problems('declare record local:r(a, b := 1, c := 2); 1'), []);
   assert.deepEqual(problems('declare record local:r("a b" as xs:string, c := 1); local:r("x")'), []);   // BaseX takes string literals as field names
 });
