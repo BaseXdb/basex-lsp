@@ -424,6 +424,16 @@
    "query": "-22 => ordered{abs#1}()",
    "kind": "WRONGCHAR_X_X",
    "text": "Expecting '#' or '(', found '{'"
+  },
+  {
+   "query": "module namespace m = 'm'; declare function m:f() { 1 }; m:f()",
+   "kind": "MODEXPR",
+   "column": 58
+  },
+  {
+   "query": "module namespace m = 'm'; 1",
+   "kind": "MODEXPR",
+   "column": 28
   }
  ]
 }

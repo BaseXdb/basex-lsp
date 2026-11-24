@@ -1,17 +1,8 @@
-// This file was generated on Wed Nov 18, 2026 18:53 (UTC+01) by REx v7.1-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
-// REx command line: -glalr 2 -ambiguity shift -tree -typescript -name XQuery ../../../../grammar/XQuery-Full-Text-Update-BaseX-40.ebnf
+// This file was generated on Tue Nov 24, 2026 15:51 (UTC+01) by REx v7.1-SNAPSHOT which is Copyright (c) 1979-2026 by Gunther Rademacher <grd@gmx.net>
+// REx command line: -glalr 2 -ambiguity shift -tree -typescript -nobuilder -name XQuery ../../../../grammar/XQuery-Full-Text-Update-BaseX-40.ebnf
 
 export namespace XQuery
 {
-  export interface ParsingEventHandler
-  {
-    reset(source: string): void;
-    startNonterminal(id: number, begin: number): void;
-    endNonterminal(id: number, end: number): void;
-    terminal(id: number, begin: number, end: number): void;
-    whitespace(begin: number, end: number): void;
-  }
-
   export interface BottomUpEventHandler
   {
     reset(input: string): void;
@@ -42,7 +33,6 @@ export namespace XQuery
     getState() {return this.state;}
     getExpected() {return this.expected;}
     getOffending() {return this.offending;}
-    isAmbiguousInput() {return false;}
 
     getMessage()
     {
@@ -113,21 +103,14 @@ export namespace XQuery
     getErrorMessage(e: ParseException)
     {
       var message = e.getMessage();
-      if (e.isAmbiguousInput())
-      {
-        message += "\n";
-      }
-      else
-      {
-        var found = this.getOffendingToken(e);
-        var tokenSet = this.getExpectedTokenSet(e);
-        var size = e.getEnd() - e.getBegin();
-        message += (found == null ? "" : ", found " + found)
-                + "\nwhile expecting "
-                + (tokenSet.length == 1 ? tokenSet[0] : ("[" + tokenSet.join(", ") + "]"))
-                + "\n"
-                + (size == 0 || found != null ? "" : "after successfully scanning " + size + " characters beginning ");
-      }
+      var found = this.getOffendingToken(e);
+      var tokenSet = this.getExpectedTokenSet(e);
+      var size = e.getEnd() - e.getBegin();
+      message += (found == null ? "" : ", found " + found)
+              + "\nwhile expecting "
+              + (tokenSet.length == 1 ? tokenSet[0] : ("[" + tokenSet.join(", ") + "]"))
+              + "\n"
+              + (size == 0 || found != null ? "" : "after successfully scanning " + size + " characters beginning ");
       var prefix = this.input.substring(0, e.getBegin());
       var lines = prefix.split("\n");
       var line = lines.length;
@@ -9573,171 +9556,6 @@ export namespace XQuery
 
       if (this.end > this.parser.size) this.end = this.parser.size;
       return (result & 511) - 1;
-    }
-  }
-
-  export class TopDownTreeBuilder implements ParsingEventHandler
-  {
-    private input!: string;
-    private stack!: Nonterminal[];
-
-    public reset(input: string): void
-    {
-      this.input = input;
-      this.stack = [];
-    }
-
-    public startNonterminal(id: number, begin: number): void
-    {
-      var nonterminal = new Nonterminal(id, begin, begin, []);
-      if (this.stack.length > 0) this.addChild(nonterminal);
-      this.stack.push(nonterminal);
-    }
-
-    public endNonterminal(id: number, end: number): void
-    {
-      this.stack[this.stack.length - 1].end = end;
-      if (this.stack.length > 1) this.stack.pop();
-    }
-
-    public terminal(id: number, begin: number, end: number): void
-    {
-      this.addChild(new Terminal(id, begin, end));
-    }
-
-    public whitespace(begin: number, end: number): void
-    {
-    }
-
-    private addChild(s: Symbol): void
-    {
-      var current = this.stack[this.stack.length - 1];
-      current.children.push(s);
-    }
-
-    public serialize(e: ParsingEventHandler): void
-    {
-      e.reset(this.input);
-      this.stack[0].send(e);
-    }
-  }
-
-  export abstract class Symbol
-  {
-    public id: number;
-    public begin: number;
-    public end: number;
-
-    constructor(id: number, begin: number, end: number)
-    {
-      this.id = id;
-      this.begin = begin;
-      this.end = end;
-    }
-
-    public abstract getName(): string;
-
-    public abstract send(e: ParsingEventHandler): void;
-  }
-
-  export class Terminal extends Symbol
-  {
-    constructor(id: number, begin: number, end: number)
-    {
-      super(id, begin, end);
-    }
-
-    public getName(): string
-    {
-      return Parser.TOKEN[this.id];
-    }
-
-    public send(e: ParsingEventHandler): void
-    {
-      e.terminal(this.id, this.begin, this.end);
-    }
-  }
-
-  export class Nonterminal extends Symbol
-  {
-    public children: Symbol[];
-
-    constructor(id: number, begin: number, end: number, children: Symbol[])
-    {
-      super(id, begin, end);
-      this.children = children;
-    }
-
-    public getName(): string
-    {
-      return Parser.NONTERMINAL[this.id];
-    }
-
-    public send(e: ParsingEventHandler): void
-    {
-      e.startNonterminal(this.id, this.begin);
-      var pos = this.begin;
-      this.children.forEach
-      (
-        function(c): void
-        {
-          if (pos < c.begin) e.whitespace(pos, c.begin);
-          c.send(e);
-          pos = c.end;
-        }
-      );
-      if (pos < this.end) e.whitespace(pos, this.end);
-      e.endNonterminal(this.id, this.end);
-    }
-  }
-
-  export class ParseTreeBuilder implements BottomUpEventHandler
-  {
-    private input!: string;
-    private stack: Symbol[] = [];
-    private top!: number;
-
-    public reset(input: string): void
-    {
-      this.input = input;
-      this.top = -1;
-    }
-
-    public getStack(): Symbol[] {return this.stack;}
-    public getTop(): number {return this.top;}
-
-    public nonterminal(id: number, begin: number, end: number, count: number): void
-    {
-      this.push(new Nonterminal(id, begin, end, this.pop(count)));
-    }
-
-    public terminal(id: number, begin: number, end: number): void
-    {
-      this.push(new Terminal(id, begin, end));
-    }
-
-    public ambiguity(begin: number, end: number): void
-    {
-    }
-
-    public serialize(e: ParsingEventHandler): void
-    {
-      e.reset(this.input);
-      for (var i = 0; i <= this.top; ++i)
-      {
-        this.stack[i].send(e);
-      }
-    }
-
-    public push(s: Symbol): void
-    {
-      this.stack[++this.top] = s;
-    }
-
-    public pop(count: number): Symbol[]
-    {
-      this.top -= count;
-      return this.stack.slice(this.top + 1, this.top + 1 + count);
     }
   }
 }

@@ -24,5 +24,5 @@ if (mode === 'update') {
   writeFileSync(grammar, `${text.slice(0, end)}${eol} * fetched from https://github.com/${repo}, commit ${commit}${text.slice(end)}`);
 } else if (mode !== 'generate') throw new Error(`unknown mode: ${mode}`);
 
-execFileSync(process.env.REX ?? 'rex', ['-glalr', '2', '-ambiguity', 'shift', '-tree', '-typescript', '-name', 'XQuery', `../../../../${grammar}`],
+execFileSync(process.env.REX ?? 'rex', ['-glalr', '2', '-ambiguity', 'shift', '-tree', '-typescript', '-nobuilder', '-name', 'XQuery', `../../../../${grammar}`],
   { cwd: 'packages/core/src/parser', stdio: 'inherit' });

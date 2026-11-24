@@ -29,6 +29,7 @@ const TEMPLATES: Record<string, string> = {
   UNEXPRETURN: "Unexpected 'return'.",
   EXPECTAFTER_X_X: "Expecting % after '%'.",
   EXPREMPTY: 'Unknown function or expression.',
+  MODEXPR: 'No expression allowed in a library module.',
   QUERYSEMI: "Unexpected ';', expressions are separated by ','.",
   QUERYEND_X: "Unexpected '%'.",
   WRONGCHAR_X_X: "Expecting '%'%.",
@@ -107,6 +108,19 @@ function accepts(text: string, prefix: boolean): boolean {
     if (!(e instanceof XQuery.ParseException)) throw e;
     return prefix && extentOf(e, text)[0] >= text.length;
   }
+}
+
+/** Whether the generated parser accepts a text as a library module. */
+function isLibraryModule(text: string): boolean {
+  let library = false;
+  const handler = { reset() {}, terminal() {}, nonterminal(id: number) { if (XQuery.Parser.getNonterminalName(id) === 'LibraryModule') library = true; }, ambiguity() {} };
+  try {
+    new XQuery.Parser(text, handler).parse_Module();
+  } catch (e) {
+    if (!(e instanceof XQuery.ParseException)) throw e;
+    return false;
+  }
+  return library;
 }
 
 /**
@@ -275,6 +289,7 @@ export function explain(parser: XQuery.Parser, e: XQuery.ParseException, text: s
     }
     if (cp === '(') return issue('EXPREMPTY', []);
     const rest = remaining();
+    if (pos <= MAX_PROBE && isLibraryModule(text.slice(0, pos))) return issue('MODEXPR', [], pos, undefined, pos + 1);   // a library module is followed by an expression
     return issue(rest.startsWith(';') ? 'QUERYSEMI' : 'QUERYEND_X', [rest], pos, undefined, pos + 1);
   }
 
