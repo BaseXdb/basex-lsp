@@ -2,7 +2,7 @@
 import { indentService, indentUnit } from '@codemirror/language';
 import { Prec, type EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { analysisOf, offsetAt, tooLarge } from './analysis.ts';
+import { analysisOf, tooLarge } from './analysis.ts';
 
 /** A delimiter that is closed by typing its opener. */
 export interface Pair { open: string; close: string }
@@ -34,11 +34,9 @@ export function closerFor(pairs: Pair[], before: string, text: string, after: st
 
 /** Whether a position is inside a string (or the like: attribute values, CDATA), where text is text and no closer is wanted. */
 export function insideString(state: EditorState, pos: number): boolean {
-  const at = offsetAt(state.doc);
-  return analysisOf(state).tokens.some(t => {
-    const begin = at(t.line, t.start);
-    return t.type === 'string' && begin < pos && pos < begin + t.length;
-  });
+  const { spans, open } = analysisOf(state), length = state.doc.length;
+  // a string that the parser cut off is the last span, and what is typed at the end belongs to it
+  return spans.some(s => s.type === 'string' && s.begin < pos && (pos < s.end || (open !== undefined && s.end === length && pos === length)));
 }
 
 /** Typing the opener of a pair inserts the closer, with the cursor between. Only typed text counts: no pasting, no line breaks, no strings. */

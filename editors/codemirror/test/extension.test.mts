@@ -274,3 +274,10 @@ test('hover: the signature of a call, but not while the signature help shows it;
   assert.ok(hoverIn(without, at), 'the hover stays where there is no signature help');
   assert.equal(diagnosticsOf(inside).filter(d => d.source === 'XPST0017').length, 1, 'the error is still marked, with its own tooltip');
 });
+
+test('closers are not wanted at the end or on a later line of a string or CDATA section that is not closed', () => {
+  for (const [text, pos] of [['"unfinished', 11], ["'a''(", 5], ["'a''", 4], ['"a\nb', 3], ['"a\nb', 4], ['<a><![CDATA[ unfinished', 23], ['<a><![CDATA[ a\nb', 15]] as const)
+    assert.equal(insideString(stateOf(text), pos), true, `${JSON.stringify(text)} at ${pos}`);
+  assert.equal(insideString(stateOf('"closed"'), 8), false);   // behind a closed string
+  assert.equal(insideString(stateOf('(: open'), 7), false);   // a comment: a nested one is valid
+});

@@ -82,6 +82,7 @@ export interface Names {
 export interface Analysis {
   tokens: Token[]; errors: ParseError[]; declarations: Declaration[]; folds: FoldingRange[];
   spans: Span[];   // the coloured spans of the text, in its order, in offsets: what `tokens` has by line, with comments in their whole (they nest)
+  open?: number;   // where a comment, string, CDATA section, processing instruction or pragma starts that has no end: it runs to the end of the text
   text: [number, number][];   // the extents of character data in direct constructors, which is not code
   occurrences: Occurrence[];   // sorted by position, with uses resolved to their declarations
   imports: Import[];           // the module imports

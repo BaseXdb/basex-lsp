@@ -7,8 +7,8 @@ import { completionsAt } from '../src/completion.ts';
 /** The proposals at the `|` of a text, with the begin of the word they replace. */
 function complete(marked: string) {
   const offset = marked.indexOf('|'), text = marked.replace('|', '');
-  const lines = text.split('\n'), analysis = analyze(text);
-  const masked = maskedOf(analysis, (line, character) => lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0) + character);
+  const analysis = analyze(text);
+  const masked = maskedOf(analysis);
   const found = completionsAt(text, analysis, masked, offset);
   return found && { begin: found.begin, items: found.items, labels: found.items.map(i => i.label) };
 }
@@ -162,7 +162,7 @@ test('names of attributes that only begin like a namespace declaration are names
   /** The labels at the end of a text (the cursor marker `|` of `complete` is also the operator of a union). */
   const atEnd = (text: string) => {
     const analysis = analyze(text);   // one line
-    return completionsAt(text, analysis, maskedOf(analysis, (_line, character) => character), text.length)?.items.map(i => i.label);
+    return completionsAt(text, analysis, maskedOf(analysis), text.length)?.items.map(i => i.label);
   };
   assert.deepEqual(atEnd('<a xmlnsfoo="v" xmlns:p="urn:p" xmlns="urn:d" p:x="1"/>/@'), ['p:x', 'xmlnsfoo']);   // no declaration is a name
   const unions = '$x/child::(aa | bb), $x/@(cc | dd), $y instance of element(ee | ff), $z/';
@@ -176,7 +176,7 @@ test('names of attributes that only begin like a namespace declaration are names
 test('a test inside of a union is no name, and the parentheses of the union are not those of the test', () => {
   const atEnd = (text: string) => {
     const analysis = analyze(text);
-    return completionsAt(text, analysis, maskedOf(analysis, (_line, character) => character), text.length)?.items.map(i => i.label);
+    return completionsAt(text, analysis, maskedOf(analysis), text.length)?.items.map(i => i.label);
   };
   assert.deepEqual(atEnd('$x/child::(element(foo) | bb), $y/'), ['bb', 'foo']);   // `foo` as the name that the element test names, and not `elementfoo`
   assert.deepEqual(atEnd('$x/child::(text() | comment() | node() | *), $y/'), undefined);   // no names at all
@@ -207,4 +207,18 @@ test('names of attributes are proposed in a start tag, and nothing else is', () 
   assert.equal(complete(`${doc} <book id="x|"`), undefined);   // in a value
   assert.equal(complete(`${doc} <book id="{ abs|"`)?.items.some(i => i.kind === 'property') ?? false, false);   // in an expression of a value
   assert.deepEqual(complete(`${doc} <book>|`)?.labels ?? [], []);   // in the content: nothing is proposed
+});
+
+test('nothing is proposed inside a construct that is not closed, at its end or at the start of a later line', () => {
+  assert.equal(complete('"unfinished|'), undefined);
+  assert.equal(complete('(: open comment\nfor|'), undefined);
+  assert.equal(complete('"a\n|b'), undefined);
+  assert.equal(complete('(: a\n|b'), undefined);
+  assert.notEqual(complete('"closed" ||'), undefined);   // behind a closed string, the text is code again
+});
+
+test('nothing is proposed at the end of an unfinished CDATA section, processing instruction, pragma or string', () => {
+  for (const text of ['<a><![CDATA[ unfinished|', '<a><?pi unfinished|', "'a''|", "'a'' b|", '(# p unfinished|', '(: open|', '(:|'])
+    assert.equal(complete(text), undefined, text);
+  assert.notEqual(complete("'a''b' ||"), undefined);
 });

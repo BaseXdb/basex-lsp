@@ -73,7 +73,7 @@ const PARAMETER = new RegExp(`^\\$((?:Q\\{[^}]*\\})?${NAME}(?::${NAME})?)`, 'u')
  * and in a start tag, the names of elements or attributes that the module writes are proposed; after `::` and `</` nothing is.
  */
 export function completionsAt(text: string, analysis: Analysis, masked: [number, number][], offset: number): Completions | undefined {
-  if (masked.some(([b, e]) => b < offset && offset < e)) return undefined;
+  if (masked.some(([b, e]) => b < offset && offset < e)) return undefined;   // at the start or end of a closed one, the offset is in code
   const match = WORD.exec(text.slice(Math.max(0, offset - 256), offset));
   if (!match) return undefined;
   const [word, dollar, first, colon, local] = match;

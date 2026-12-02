@@ -73,3 +73,15 @@ test('a record declaration: hover and signature help of its function, which is d
   const text = record + 'local:c(1)', analysis = analyze(text);
   assert.deepEqual(analysis.declarations.filter(d => d.implicit).map(d => d.name), ['local:c']);
 });
+
+test('no signature help inside a construct that is not closed', () => {
+  assert.equal(help('concat("unfinished|'), undefined);
+  assert.equal(help('concat("a\n|b'), undefined);
+  assert.equal(help('concat((: open\n|'), undefined);
+  assert.ok(help('concat("closed|")'));   // inside a closed string argument, it is still shown
+});
+
+test('no signature help at the end of an unfinished CDATA section, processing instruction or string', () => {
+  for (const text of ['concat(<a><![CDATA[ unfinished|', 'concat(<a><?pi unfinished|', "concat('a''|", 'concat((:|'])
+    assert.equal(help(text), undefined, text);
+});

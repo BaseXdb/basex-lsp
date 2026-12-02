@@ -46,4 +46,4 @@ export const tooLarge = (state: EditorState): boolean => skipped.has(analysisOf(
 export const offsetAt = (doc: Text) => (line: number, character: number) => doc.line(line + 1).from + character;
 
 /** The extents of what is not code: strings, comments, and the character data of direct constructors. */
-export const maskedIn = (state: EditorState) => maskedOf(analysisOf(state), offsetAt(state.doc));
+export const maskedIn = (state: EditorState) => maskedOf(analysisOf(state));

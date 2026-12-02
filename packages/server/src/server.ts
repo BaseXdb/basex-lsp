@@ -217,7 +217,7 @@ connection.onCompletion(({ textDocument, position }) => {
   if (!doc) return null;
   if (tooLarge(doc)) return null;
   const analysis = analysisOf(doc), offset = doc.offsetAt(position);
-  const found = completionsAt(doc.getText(), analysis, maskedOf(analysis, (line, character) => doc.offsetAt({ line, character })), offset);
+  const found = completionsAt(doc.getText(), analysis, maskedOf(analysis), offset);
   if (!found) return null;
   const range = rangeOf(doc, found.begin, offset);
   return found.items.map(i => {

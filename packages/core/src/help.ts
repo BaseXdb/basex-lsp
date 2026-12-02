@@ -1,4 +1,3 @@
-import { lineStartsOf } from './analysis.ts';
 import type { Analysis, Declaration, Occurrence } from './model.ts';
 import { chooseFunction, declarationOf, occurrenceAt } from './navigate.ts';
 import { builtinFor, declaredSignature, documentationOf, hasFnFunction, signatureOf } from './functions.ts';
@@ -53,8 +52,7 @@ export interface SignatureHelp { label: string; parameters: [number, number][]; 
  */
 export function signatureHelpAt(text: string, analysis: Analysis, offset: number, options: { wrap?: boolean; imported?: Imported } = {}): SignatureHelp | undefined {
   const { names, occurrences } = analysis, wrap = options.wrap ?? true;
-  const lineStarts = lineStartsOf(text);   // the tokens are located by the lines of the analysis
-  const masked = maskedOf(analysis, (line, character) => lineStarts[line] + character);
+  const masked = maskedOf(analysis);
   for (const call of callsAt(text, masked, offset)) {   // innermost first
     // a call that the parser completed has its full number of arguments, the scan counts those up to the offset
     const arguments_ = occurrences.find(o => !o.declaration && o.kind === 'function' && o.begin === call.begin)?.arity ?? call.arguments;

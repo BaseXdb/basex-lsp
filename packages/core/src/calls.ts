@@ -8,12 +8,17 @@ export interface Call {
   arguments: number; // the number of arguments up to the offset, counting an arrow operand
 }
 
-/** The extents of strings, comments and the character data of direct constructors, sorted: what is no code. */
-export function maskedOf(analysis: Analysis, offsetAt: (line: number, character: number) => number): [number, number][] {
-  return [...analysis.text, ...analysis.tokens.filter(t => t.type === 'string' || t.type === 'comment').map((t): [number, number] => {
-    const begin = offsetAt(t.line, t.start);
-    return [begin, begin + t.length];
-  })].sort((a, b) => a[0] - b[0]);
+/**
+ * The extents of strings, comments and the character data of direct constructors, sorted: what is no code. The spans of the
+ * analysis are used, which have a construct in its whole, whatever its lines. A construct that has no end extends beyond the end of the text:
+ * the parser knows that it cut one off, and what is typed at the end of the text belongs to it.
+ */
+export function maskedOf(analysis: Analysis): [number, number][] {
+  const { open } = analysis;
+  const masks = [...analysis.text, ...analysis.spans.filter(s => s.type === 'string' || s.type === 'comment').map((s): [number, number] => [s.begin, s.end])]
+    .filter(([begin]) => open === undefined || begin < open);
+  if (open !== undefined) masks.push([open, Infinity]);
+  return masks.sort((a, b) => a[0] - b[0]);
 }
 
 const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;
@@ -23,6 +28,7 @@ const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*|[\p{L}_][\p{L}\p{N}_.-]*(?::[\
  * extents of strings and comments, sorted, which are skipped. Declarations, annotations and dynamic calls are no calls.
  */
 export function callsAt(text: string, masked: [number, number][], offset: number): Call[] {
+  if (masked.some(([b, e]) => b < offset && e === Infinity)) return [];   // typing in a construct that is not closed is no call
   const stack: { open: string; at: number; commas: number }[] = [];
   let m = 0;
   for (let i = 0; i < offset; i++) {

@@ -306,3 +306,31 @@ test('computed element and attribute names are coloured like the direct ones', (
   assert.deepEqual(roles("element a:b {1}, attribute a:b {2}"), ['class:a:b', 'property:a:b']);
   assert.deepEqual(roles("<a:b c:d='1'/>"), ['class:a:b', 'property:c:d']);
 });
+
+test('a construct that is not closed is coloured to the end of the text, and its content is not code', () => {
+  const all = (text: string) => show(text).join(' ');
+  // a comment, nested ones too, and its opener without a space
+  assert.equal(all('(: open comment for $x in 1'), 'comment:(: open comment for $x in 1');
+  assert.equal(all('1 (: a (: b :) c for $x'), 'number:1 comment:(: a (: b :) c for $x');
+  assert.equal(all('(:)1'), 'comment:(:)1');
+  // a string, whose doubled quotes belong to it
+  assert.equal(all('"unterminated string return 1'), 'string:"unterminated string return 1');
+  assert.equal(all("'a''b return 1"), "string:'a''b return 1");
+  assert.equal(all('"unfinished (: text $x'), 'string:"unfinished (: text $x');
+  // the quote that ends an attribute value is no string, when its enclosed expression is not closed
+  assert.equal(all('<e a="{"/>'), 'operator:< operator:= string:" operator:/>');   // the closing quote is not in a string that runs to the end
+  // the content of a CDATA section, of a processing instruction and of a pragma
+  assert.ok(all('<a><![CDATA[ for $x in 1 return').endsWith('string: for $x in 1 return'));
+  assert.ok(all('<a><?pi open for $x in 1').endsWith('string:open for $x in 1'));
+  assert.ok(all('(# open pragma for $x in 1').endsWith('string:pragma for $x in 1'));
+  // over lines
+  assert.deepEqual(show('1 (: open\nfor $x\nreturn'), ['number:1', 'comment:(: open', 'comment:for $x', 'comment:return']);
+  // CRLF and UTF-16: the line ends are not part of the tokens, and the offsets count code units
+  assert.deepEqual(show('1 (: open\r\nfor \u{1F600}'), ['number:1', 'comment:(: open', 'comment:for \u{1F600}']);
+  assert.deepEqual(tokenize('"\u{1F600} open').map(t => [t.start, t.length]), [[0, 8]]);
+  // they are still reported
+  assert.equal(analyze('(: open for').errors.length, 1);
+  assert.equal(analyze('<a><![CDATA[ x').errors.length, 1);
+  // a closed string or comment is no such case
+  assert.equal(all('"a" (: b :) 1'), 'string:"a" comment:(: b :) number:1');
+});

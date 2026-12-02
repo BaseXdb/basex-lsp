@@ -33,13 +33,46 @@ function lineOf(starts: number[], offset: number): number {
 }
 
 /**
+ * Whether the quote at an offset ends the value of an attribute of a direct element, with an enclosed expression that is not closed (`<e a="{"/>`):
+ * if the expression were closed before it, the parser would expect the end of the start tag. The expected tokens of the lexical error alone do not tell.
+ */
+function closesAttribute(text: string, begin: number): boolean {
+  const probe = new XQuery.Parser(`${text.slice(0, begin)}}${text[begin]}`, { reset() {}, terminal() {}, nonterminal() {}, ambiguity() {} });
+  try {
+    probe.parse_Module();
+  } catch (e) {
+    if (!(e instanceof XQuery.ParseException)) throw e;
+    return probe.getExpectedTokenSet(e).includes("'/>'");
+  }
+  return false;
+}
+
+/**
+ * What a lexical error cut off, if it is a construct that has no end: an unterminated comment (the empty string: it is no token), string, CDATA section,
+ * processing instruction or pragma. Its content runs to the end of the text, and is not code: parsing it again would colour it as such.
+ */
+function cutOff(parser: XQuery.Parser, e: XQuery.ParseException, text: string, begin: number): string | undefined {
+  const expected = parser.getExpectedTokenSet(e);
+  if (expected.includes('CommentContents')) return '';
+  for (const name of ['CDataSectionContents', 'DirPIContents', 'PragmaContents']) if (expected.includes(name)) return name;
+  const quote = text[begin];
+  if (quote !== '"' && quote !== "'") return undefined;
+  if (closesAttribute(text, begin)) return undefined;
+  for (let i = begin + 1; i < text.length; i++) {
+    if (text[i] === quote) { if (text[i + 1] === quote) i++; else return undefined; }   // a doubled quote is part of the string
+  }
+  return 'StringLiteral';
+}
+
+/**
  * Runs the parser; after a syntax error, restarts it at the error position, or behind the offending token.
  * Only the first error, and errors after enough successfully parsed lines, are reported.
  */
-function parse(text: string, lineStarts: number[]): { classifier: Classifier; errors: ParseError[] } {
+function parse(text: string, lineStarts: number[]): { classifier: Classifier; errors: ParseError[]; open?: number } {
   const classifier = new Classifier();
   const parser = new XQuery.Parser(text, classifier);
   const errors: ParseError[] = [];
+  let open: number | undefined;   // where a construct that is not closed starts, if the parser cut one off
   for (let from = 0; ;) {
     try {
       parser.parse_Module();
@@ -52,6 +85,14 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
         const last = errors[errors.length - 1];
         if (error && !(last && last.begin === error.begin && last.end === error.end)) errors.push(error);
       }
+      if (token == null) {   // a lexical error: the rest of the text may be the content of a construct that is not closed
+        const cut = cutOff(parser, e, text, begin);
+        if (cut !== undefined) {
+          if (cut) classifier.skipped(cut, begin, text.length);
+          open = cut === 'StringLiteral' || cut === '' ? begin : Math.max(0, begin - 1);   // the content of a CDATA section, a PI or a pragma starts behind its opener
+          break;
+        }
+      }
       if (begin > from) from = begin;   // the rest may be a fresh start, e.g. a missing separator
       else if (token == null) from = begin + 1;
       else { classifier.skipped(token, begin, end); from = Math.max(end, begin + 1); }
@@ -59,7 +100,7 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
       parser.reset(0, from, from);
     }
   }
-  return { classifier, errors };
+  return { classifier, errors, open };
 }
 
 const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r';
@@ -189,7 +230,7 @@ function lineTokens(text: string, lineStarts: number[], spans: Span[]): Token[] 
 /** Tokens and errors of an XQuery text; tokens are terminals with roles, plus comments (which the parser skips). */
 export function analyze(text: string): Analysis {
   const lineStarts = lineStartsOf(text);
-  const { classifier, errors } = parse(text, lineStarts);
+  const { classifier, errors, open } = parse(text, lineStarts);
   const { declarations, occurrences, folds: nodes } = classifier;
   const spans = colouredSpans(text, classifier, (begin, end) => nodes.push({ begin, end, kind: 'comment' }));
   const out = lineTokens(text, lineStarts, spans);
@@ -197,7 +238,7 @@ export function analyze(text: string): Analysis {
   const names = namesOf(declarations, classifier.defaults, classifier.bindings);
   classifier.finishRecords(names);
   resolve(occurrences, names, hasFnFunction);
-  return { tokens: out, spans, errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
+  return { tokens: out, spans, open: open === undefined ? undefined : Math.min(open, spans.find(s => s.type === 'comment' && s.end === text.length && s.begin <= open)?.begin ?? open), errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }
 
 /** The tokens of an XQuery text, one per line and colour: what `analyze` has as `tokens`, from the parse alone. */

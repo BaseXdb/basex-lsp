@@ -19,8 +19,8 @@ function expand(snippet: string): string {
 
 /** The snippet of the proposal with a label, at the `|` of a text. */
 function snippet(marked: string, label: string) {
-  const offset = marked.indexOf('|'), text = marked.replace('|', ''), lines = text.split('\n'), analysis = analyze(text);
-  const masked = maskedOf(analysis, (line, character) => lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0) + character);
+  const offset = marked.indexOf('|'), text = marked.replace('|', ''), analysis = analyze(text);
+  const masked = maskedOf(analysis);
   return snippetOf(completionsAt(text, analysis, masked, offset)!.items.find(i => i.label === label)!);
 }
 
