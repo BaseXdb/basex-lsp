@@ -58,7 +58,7 @@ const ROLES: Record<string, TokenType> = {
 
 /** Nonterminals whose multi-line extent can be folded, with the kind of fold. */
 const FOLDS: Record<string, 'region' | 'comment' | 'list'> = {
-  EnclosedExpr: 'region', ParenthesizedExpr: 'region', ArgumentList: 'region', PositionalArgumentList: 'region',
+  EnclosedExpr: 'region', ParenthesizedExpr: 'region', ArgumentList: 'region', PositionalArgumentList: 'region', MethodArgumentList: 'region',
   MapConstructor: 'region', SquareArrayConstructor: 'region', Predicate: 'region',
   BracedSwitchCases: 'region', BracedTypeswitchCases: 'region', DirElemConstructor: 'region',
   CDataSection: 'region', StringConstructor: 'region', StringTemplate: 'region', DirCommentConstructor: 'comment',

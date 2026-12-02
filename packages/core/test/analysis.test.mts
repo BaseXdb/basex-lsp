@@ -128,6 +128,7 @@ test('folding ranges: parameter lists (with their parentheses), pragmas and proc
   // comments between a parenthesis and the list, nested ones too, do not move the start of the fold
   assert.deepEqual(folds('declare function local:f(\n(: note :)\n  $a,\n  $b\n) { 1 };'), [{ startLine: 0, endLine: 3 }]);
   assert.deepEqual(folds('declare function local:f( (: a (: nested :) b :)\n  $a,\n  $b (: tail :)\n) { 1 };'), [{ startLine: 0, endLine: 2 }]);
+  assert.deepEqual(folds('$m =?> f(\n  1,\n  2\n)'), [{ startLine: 0, endLine: 2 }]);   // the arguments of a method call
   assert.deepEqual(folds('(# db:chop true\n   false #) 1'), [{ startLine: 0, endLine: 1 }]);
   assert.deepEqual(folds('<?target\n  data\n?>'), [{ startLine: 0, endLine: 1 }]);
   assert.deepEqual(folds('declare function local:f($a, $b) { 1 };'), []);   // one line: nothing to fold
