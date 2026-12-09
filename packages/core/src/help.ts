@@ -45,6 +45,31 @@ export function hoverAt(analysis: Analysis, offset: number, imported?: Imported)
  */
 export interface SignatureHelp { label: string; parameters: [number, number][]; active: number; documentation?: string; definition?: Definition }
 
+/** A call that is being typed, and has no use in the syntax tree: the use, as the text gives it, and the index of its declaration in the module, or -1. */
+export interface IncompleteCall { use: Occurrence; declaration: number }
+
+/**
+ * The call at an offset that has no closing parenthesis (`p:f(`, `Q{uri}f(`). The parser has no use of it, so the name is read from the text, and its arguments
+ * are counted as for the signature help; the declaration is chosen as for a complete call, so that a built-in function wins where `resolve` lets it.
+ */
+export function incompleteCallAt(text: string, analysis: Analysis, offset: number): IncompleteCall | undefined {
+  let begin = offset, end = offset;
+  const isName = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}_.:-]/u.test(c);
+  while (begin > 0 && isName(text[begin - 1])) begin--;
+  while (end < text.length && isName(text[end])) end++;
+  if (begin === end || !/^\s*\(/.test(text.slice(end, end + 64))) return undefined;
+  const uri = /Q\{[^{}]*\}$/.exec(text.slice(0, begin));   // a braced URI in front of the name
+  if (uri) begin = uri.index;
+  const call = callsAt(text, maskedOf(analysis), text.length).find(c => c.begin === begin);   // the calls that are still open at the end of the text
+  if (!call) return undefined;
+  const { occurrences, names } = analysis;
+  const use: Occurrence = { kind: 'function', name: text.slice(begin, end), begin, end, declaration: false, target: -1, arity: call.arguments, scopeBegin: 0, scopeEnd: Infinity };
+  const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
+  const fits = declared !== undefined && use.arity! >= declared.required! && use.arity! <= declared.arity!;
+  const builtin = declared && names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits;   // a declared function that does not fit goes to `fn` instead
+  return { use, declaration: declared && !builtin ? occurrences.indexOf(declared) : -1 };
+}
+
 /**
  * The signature help at an offset. The call is found in the text and not in the syntax tree, as it is mostly incomplete:
  * the function is looked up as if it were a use, and the first enclosing call of a known function counts. With `wrap`, a long

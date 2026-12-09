@@ -80,6 +80,7 @@ function parse(text: string, lineStarts: number[]): { classifier: Classifier; er
     } catch (e) {
       if (!(e instanceof XQuery.ParseException)) throw e;
       const [begin, end] = extentOf(e, text), token = parser.getOffendingToken(e);
+      classifier.abandon(Math.max(end, begin));   // the open elements end here: what the parser restarts on is not in them
       if (errors.length === 0 || lineOf(lineStarts, Math.max(classifier.consumed, from)) - lineOf(lineStarts, from) >= RESYNC_LINES) {
         const error = describe(parser, e, text, classifier.consumed);
         const last = errors[errors.length - 1];

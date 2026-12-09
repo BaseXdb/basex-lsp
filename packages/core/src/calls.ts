@@ -21,7 +21,7 @@ export function maskedOf(analysis: Analysis): [number, number][] {
   return masks.sort((a, b) => a[0] - b[0]);
 }
 
-const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;
+const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;
 
 /**
  * The calls around an offset, innermost first: the unclosed parentheses that follow a function name. `masked` are the

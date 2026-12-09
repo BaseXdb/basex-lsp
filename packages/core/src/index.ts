@@ -27,3 +27,4 @@ export { declaredArities, undeclaredVariable, unknownFunction, unknownType, wron
 export { builtinFor, builtinsIn, declaredSignature, documentationOf, hasFnFunction, layout, signatureOf } from './functions.ts';
 export type { Layout } from './functions.ts';
 export type { Builtin } from './builtins.ts';
+export { incompleteCallAt, type IncompleteCall } from './help.ts';

@@ -1,5 +1,6 @@
 import { XQuery } from './parser/XQuery.ts';
 import { validChar } from './errors.ts';
+import { decodeReferences, uriValue } from './navigate.ts';
 import type { Declaration, DeclarationKind, ElementBinding, Fold, Hint, Import, Literal, Names, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
@@ -89,15 +90,6 @@ const BINDINGS = new Set(['ForItemBinding', 'ForMemberBinding', 'ForEntryBinding
 const TRACKED = new Set(['FunctionBody', 'ModuleImport', 'BaseURIDecl', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
   'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults', 'LabeledFieldDecl']);
 
-/** The value of the character references in the content of a string literal: the predefined entities, and &#N; and &#xH;. */
-function decodeReferences(text: string): string {
-  return text.replace(/&(?:(amp|lt|gt|quot|apos)|#(x[0-9A-Fa-f]+|[0-9]+));/g, (all, name: string | undefined, code: string | undefined) => {
-    if (name) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[name]!;
-    const point = code![0] === 'x' ? parseInt(code!.slice(1), 16) : parseInt(code!, 10);
-    return point <= 0x10FFFF ? String.fromCodePoint(point) : all;
-  });
-}
-
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
 /** A declared record: its name (a type), the occurrence of the record that it extends, the function that it implies, and the fields that are its parameters. */
 interface RecordInfo {
@@ -180,10 +172,17 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly defaults: { function?: string; element?: string } = {};
   /** The module imports. */
   readonly imports: Import[] = [];
+  /** The elements whose start tags are complete but that the parser does not complete, as it stops at a syntax error: their bindings end where it stops. */
+  abandon(end: number): void {
+    for (const b of this.provisional) b.end = Math.min(b.end, end);
+    this.provisional.clear();
+  }
+
   /** The prefixes of the qualified names, with their extents: all of them have to be bound. */
   readonly prefixes: { begin: number; end: number; prefix: string }[] = [];
   /** The namespaces that direct element constructors declare (`xmlns:p`, `xmlns`), with the extent of the element in which they are bound. */
-  readonly bindings: ElementBinding[] = [];
+  bindings: ElementBinding[] = [];
+  private readonly provisional = new Set<ElementBinding>();   // the bindings of an element whose start tag is complete, and that is not complete itself
   /** The extents in which a type name is a type annotation (of an element or attribute test, or of `validate type`), not a type of a sequence type. */
   readonly annotations: { begin: number; end: number }[] = [];
   /** Whether the module imports a schema: its types have constructor functions that are not known here. */
@@ -298,15 +297,14 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       for (let i = from; i <= e.last; i++) if (tokens[i].type === type && !isDollar(tokens[i])) return i;
       return -1;
     };
-    const unquote = (t: Raw) => this.literal(t).text;
     let n = find(role), name: string, detail: string | undefined, parameters: [number, number][] | undefined;
     if (n >= 0) {
       const uri = find('string', n + 1);
       name = text.slice(tokens[n].begin, tokens[n].end);
       if (kind === 'variable') name = '$' + name;
-      if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = unquote(tokens[uri]);
+      if (uri >= 0 && (kind === 'namespace' || kind === 'module')) detail = this.uriLiteral(tokens[uri]);
       if (kind === 'function') ({ detail, parameters } = this.signature(tokens[n].end, end, e));
-    } else if (kind === 'module' && (n = find('string')) >= 0) name = unquote(tokens[n]);   // import without prefix
+    } else if (kind === 'module' && (n = find('string')) >= 0) name = this.uriLiteral(tokens[n]);   // import without prefix
     else return;
     const first = kind === 'variable' && n > 0 && isDollar(tokens[n - 1]) ? n - 1 : n;
     this.declarations.push({ kind, name, detail, parameters, begin, end, nameBegin: tokens[first].begin, nameEnd: tokens[n].end });
@@ -396,6 +394,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     }
   }
 
+  /** The namespace URI that a string literal token has: its character references are decoded once, and its whitespace is normalized. */
+  private uriLiteral(t: Raw): string {
+    const quote = this.input[t.begin];
+    return uriValue(this.input.slice(t.begin + 1, t.end - 1).split(quote + quote).join(quote));
+  }
+
   /** The content of a string literal token: its extent within the quotes, and its value, i.e. without doubled quotes and character references. */
   private literal(t: Raw): Literal {
     const quote = this.input[t.begin], begin = t.begin + 1, end = t.end - 1;
@@ -483,6 +487,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         }
         break;
       case 'DirElemConstructor': {
+        this.bindings = this.bindings.filter(b => !this.provisional.has(b) || b.begin < begin || b.begin > end);   // those of its start tag are replaced by the final ones
         this.declareNamespaces(child(0).first, child(count - 1).last, begin, end);
         let closing = -1;
         for (let c = 0; c < count; c++) {
@@ -507,6 +512,12 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       }
       case 'DirAttributeList':   // the names of the attributes of this element, not those of elements in their values
         for (let c = 0; c < count; c++) if (child(c).name && !isNamespaceDeclaration(this.text(child(c).first, child(c).first))) this.addName(this.attributeNames, child(c));
+        // the namespaces are bound from here on, until the element is complete: a call that is being typed in its content needs them, and the element may never complete
+        if (count > 0) {
+          const first = this.bindings.length;
+          this.declareNamespaces(child(0).first, child(count - 1).last, begin, Infinity);
+          for (let b = first; b < this.bindings.length; b++) this.provisional.add(this.bindings[b]);
+        }
         break;
       case 'CompElemConstructor': if (count > 1) this.addName(this.elementNames, child(1)); break;   // [element, name, {, ... }]
       case 'CompAttrConstructor': if (count > 1) this.addName(this.attributeNames, child(1)); break;
@@ -542,7 +553,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         while (close <= last && this.text(close, close) !== quote) { if (isOperator(close, '{')) computed = true; close++; }
         if (close > last) continue;
         const value = close > i + 3 ? this.input.slice(tokens[i + 3].begin, tokens[close - 1].end) : '';
-        this.bindings.push({ prefix: text.slice(6), uri: computed ? '' : decodeReferences(value), computed, begin, end });
+        this.bindings.push({ prefix: text.slice(6), uri: computed ? '' : uriValue(value.split(quote + quote).join(quote).replace(/\{\{/g, '{').replace(/\}\}/g, '}')), computed, begin, end });
       }
     }
   }
@@ -614,7 +625,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
           if (tokens[i].type !== 'string') continue;
           const literal = this.literal(tokens[i]);
           if (imported) imported.hints.push({ ...literal, namespace: imported.namespace.text });
-          else this.imports.push(imported = { namespace: literal, hints: [] });
+          else this.imports.push(imported = { namespace: { ...literal, text: this.uriLiteral(tokens[i]) }, hints: [] });
         }
         break;
       }
@@ -623,7 +634,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
         let kind: 'function' | 'element' | undefined, uri: string | undefined;
         for (let i = entry.first; i <= entry.last; i++) {
           const word = this.text(i, i);
-          if (tokens[i].type === 'string') uri = word.slice(1, -1);
+          if (tokens[i].type === 'string') uri = this.uriLiteral(tokens[i]);
           else if (word === 'function' || word === 'element') kind = word;
         }
         if (kind && uri !== undefined) this.defaults[kind] = uri;

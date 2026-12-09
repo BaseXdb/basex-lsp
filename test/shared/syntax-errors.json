@@ -1,5 +1,5 @@
 {
- "comment": "Syntax errors of the query parser of BaseX (RExErrorMessageTest): the query, the name of the message (QueryError), the 1-based column of its position, and a text that the message contains. BaseX and basex-lsp must agree on these. The cases after RExErrorMessageTest were added here, and may be missing there. The cases from `() follows-or-is` on were taken from the comparison of the REx parser of BaseX with the manual one over the QT4 test suite (basex/tmp/report-new.md), where BaseX's messages are those of the REx parser.",
+ "comment": "Syntax errors of the query parser of BaseX (RExErrorMessageTest): the query, the name of the message (QueryError), the 1-based column of its position, and a text that the message contains. BaseX and basex-lsp must agree on these. The cases after RExErrorMessageTest were added here, and may be missing there. The cases from `() follows-or-is` on were taken from a comparison of the REx parser of BaseX with the handwritten one over the QT4 test suite, where BaseX's messages are those of the REx parser.",
  "cases": [
   {
    "query": "true(",

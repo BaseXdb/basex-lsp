@@ -20,8 +20,23 @@ const PREDEFINED: [string, string][] = [
 /** The namespace URIs that BaseX binds to prefixes without a declaration. */
 export const PREDECLARED_URIS: ReadonlySet<string> = new Set(PREDEFINED.map(([, uri]) => uri));
 
-/** The local part of a name as written: `f` for `f`, `p:f` and `Q{uri}f`. */
-export const localName = (name: string): string => name.startsWith('Q{') ? name.slice(name.indexOf('}') + 1) : name.slice(name.indexOf(':') + 1);
+/** The value of the character references in the content of a string literal: the predefined entities, and &#N; and &#xH;. */
+export function decodeReferences(text: string): string {
+  return text.replace(/&(?:(amp|lt|gt|quot|apos)|#(x[0-9A-Fa-f]+|[0-9]+));/g, (all, name: string | undefined, code: string | undefined) => {
+    if (name) return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[name]!;
+    const point = code![0] === 'x' ? parseInt(code!.slice(1), 16) : parseInt(code!, 10);
+    return point <= 0x10FFFF ? String.fromCodePoint(point) : all;
+  });
+}
+
+/** The value of a namespace URI as written, in a literal or in a braced one: its character references are decoded, and its XML whitespace is collapsed and trimmed (not a no-break space). */
+export const uriValue = (written: string): string => decodeReferences(written).replace(/[ \t\r\n]+/g, ' ').replace(/^ | $/g, '');
+
+/** The local part of a name as written: `f` for `f`, `p:f`, `Q{uri}f` and `Q{uri}p:f`, where the prefix is ignored. */
+export const localName = (name: string): string => {
+  const rest = name.startsWith('Q{') ? name.slice(name.indexOf('}') + 1) : name;
+  return rest.slice(rest.indexOf(':') + 1);
+};
 
 /** The prefix of a name as written, if it has one: not `f`, and not `Q{uri}f`. */
 export const prefixOf = (name: string): string | undefined => {
@@ -64,7 +79,7 @@ export function namesOf(declared: Declaration[], defaults: { function?: string; 
   };
   const expand = (o: Occurrence): { uri?: string; name: string; computed?: boolean } => {
     const { name } = o, prefix = prefixOf(name);
-    if (name.startsWith('Q{')) { const end = name.indexOf('}'); return { uri: name.slice(2, end), name: name.slice(end + 1) }; }
+    if (name.startsWith('Q{')) { const end = name.indexOf('}'); return { uri: uriValue(name.slice(2, end)), name: localName(name) }; }
     if (prefix !== undefined) {
       const b = bindingOf(prefix, o);
       if (b) return b.computed ? { name: localName(name), computed: true } : { uri: b.uri, name: localName(name) };

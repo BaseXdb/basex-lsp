@@ -66,3 +66,8 @@ test('the parameters of a declaration end with its parameter list', () => {
   assert.deepEqual(d.parameters!.map(([b, e]) => d.detail!.slice(b, e)), ['$x']);
   assert.equal(d.detail, '($x) as function(xs:string, xs:string) as xs:string');
 });
+
+test('a braced URI name may have a prefix, which belongs to the name', () => {
+  const text = 'Q{urn:a}p:f(1, ';
+  assert.deepEqual(callsAt(text, [], text.length).map(c => [c.name, c.begin, c.active]), [['Q{urn:a}p:f', 0, 1]]);
+});

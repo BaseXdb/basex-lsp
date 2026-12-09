@@ -1,6 +1,6 @@
 import { Prec } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { declarationOf, matchingTagsAt, occurrenceAt, referencesOf } from '@basex/core';
+import { declarationOf, incompleteCallAt, matchingTagsAt, occurrenceAt, referencesOf } from '@basex/core';
 import { analysisField, analysisOf } from './analysis.ts';
 
 /** The ranges of the declaration of the name at an offset, and of all its uses, in text order. */
@@ -35,7 +35,7 @@ export function reveal(view: EditorView, begin: number, end: number): void {
 export function goToDefinition(view: EditorView, pos = view.state.selection.main.head): boolean {
   const { occurrences: all } = analysisOf(view.state);
   const at = occurrenceAt(all, pos);
-  const declaration = at < 0 ? -1 : declarationOf(all, at);
+  const declaration = at < 0 ? (incompleteCallAt(view.state.doc.toString(), analysisOf(view.state), pos)?.declaration ?? -1) : declarationOf(all, at);   // a call that is being typed has no use yet
   if (declaration < 0) return false;
   reveal(view, all[declaration].begin, all[declaration].end);
   return true;

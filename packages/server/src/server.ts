@@ -4,7 +4,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
+  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, incompleteCallAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
@@ -180,7 +180,13 @@ connection.onDefinition(({ textDocument, position }) => {
     if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
   }
   const i = occurrenceAt(analysis.occurrences, offset);
-  if (i < 0) return null;
+  if (i < 0) {   // a call that is being typed has no use yet
+    const call = incompleteCallAt(doc.getText(), analysis, offset);
+    if (!call) return null;
+    if (call.declaration >= 0) return locationOf(doc, analysis.occurrences[call.declaration]);
+    const imported = importedDeclaration(call.use, analysis, doc.uri, loadModule, repository);
+    return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
+  }
   const declaration = declarationOf(analysis.occurrences, i);
   if (declaration >= 0) return locationOf(doc, analysis.occurrences[declaration]);
   const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule, repository);   // not declared here
