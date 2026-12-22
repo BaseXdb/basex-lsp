@@ -6,7 +6,7 @@
   "license": "BSD-3-Clause AND Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://git.basex.io/basex-gmbh/basex-lsp"
+    "url": "https://github.com/GuntherRademacher/basex-lsp"
   },
   "workspaces": [
     "packages/*",

@@ -2,7 +2,7 @@
 
 # basex-lsp
 
-XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a REx parser for a grammar of
+XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
 XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the
 grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror runs it in the browser.
 *Pre-release (0.1.0-SNAPSHOT).*
@@ -60,17 +60,21 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 
 ## Installation
 
-**VS Code** (1.91 or later): take `basex-lsp-<version>.vsix` from the artifacts of the build pipeline of this
-repository, then in the Extensions view choose *...* → *Install from VSIX...*, or run
+Download the packages from the **Artifacts** section of a successful **Actions** run and extract the ZIP files,
+or build them locally as described in [DEVELOPMENT.md](DEVELOPMENT.md#packaging). You must sign in to GitHub to download
+artifacts. Artifacts expire after 30 days, so there may be no packages available after a period without builds.
+
+**VS Code** (1.91 or later): take `basex-lsp-<version>.vsix` from the `basex-lsp-vsix-<commit>` artifact
+(or build it with `npm run package:vscode`), then in the Extensions view choose *...* → *Install from VSIX...*, or run
 `code --install-extension basex-lsp-<version>.vsix`. Reload the window.
 
 **Eclipse**: copy the plugin jar into the `dropins` folder. It needs LSP4E and TM4E, and Node.js 20 or later. See
 [editors/eclipse/README.md](editors/eclipse/README.md).
 
-**CodeMirror 6** (web editors): the package `@basex/codemirror-lang-xquery`, `basex-codemirror-lang-xquery-<version>.tgz` in the artifacts of the
-build pipeline, has the same analysis in the browser, without a server. See [editors/codemirror/README.md](editors/codemirror/README.md).
+**CodeMirror 6** (web editors): the package `@basex/codemirror-lang-xquery`, built as `dist/basex-codemirror-lang-xquery-<version>.tgz`
+with `npm run package:codemirror`, has the same analysis in the browser, without a server. See [editors/codemirror/README.md](editors/codemirror/README.md).
 
-**BaseX DBA**: `basex-cm6-<version>.js`, the editor of the DBA (CodeMirror 6 with this language support), is built in the pipeline too. See
+**BaseX DBA**: `dist/basex-cm6-<version>.js`, the editor of the DBA (CodeMirror 6 with this language support), is built with `npm run package:cm6`. See
 [editors/basex-cm6/README.md](editors/basex-cm6/README.md).
 
 **Other editors**: see [below](#using-the-server-in-other-editors).
@@ -169,8 +173,12 @@ work with the same command and file association. Check whether they support sema
 
 ## Feedback and development
 
-Questions, problems and ideas: the issues of the repository at <https://git.basex.io/basex-gmbh/basex-lsp>. How the
+Questions, problems and ideas: [GitHub issues](/../../issues). How the
 project is built, tested and structured: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Acknowledgments
+
+AI coding tools were used during the development of this project.
 
 ## License
 

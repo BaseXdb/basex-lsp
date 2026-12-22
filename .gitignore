@@ -2,11 +2,14 @@ node_modules/
 out/
 *.vsix
 dist/
+# shared VS Code launch and build configuration only
+/.vscode/*
+!/.vscode/launch.json
+!/.vscode/tasks.json
 # copied into the VS Code extension by the build
 /editors/vscode/language-configuration.json
 /editors/vscode/media/
 /editors/vscode/LICENSE
 /editors/vscode/LICENSES
-/editors/codemirror/dist/
 /editors/codemirror/LICENSE
 /editors/codemirror/LICENSES

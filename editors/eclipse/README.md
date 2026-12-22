@@ -8,12 +8,12 @@ shared `language-configuration.json` for comments, brackets, and auto-closing pa
 
 ## Build and install
 
-Building requires Node.js 22.7 or later (as for the rest of the project, see `DEVELOPMENT.md`) and JDK 21 or later (the plugin's classes are for Java 17, but the compiler has to read the Java 21 class files of LSP4E).
+Building requires Node.js 22.7 or later (as for the rest of the project, see [DEVELOPMENT.md](../../DEVELOPMENT.md)) and JDK 21 or later (the plugin's classes are for Java 17, but the compiler has to read the Java 21 class files of LSP4E).
 No Eclipse installation is needed: from the repository root, run `npm install`, `npm run eclipse:libs` (it downloads the jars that the
 plugin is compiled against, each pinned and checked: LSP4E from the Eclipse release repository, and two platform jars from Maven Central) and `npm run package:eclipse`.
 To compile against an Eclipse installation instead, set `ECLIPSE_HOME` to its directory, and skip `eclipse:libs`. The result is
 `dist/org.basex.lsp.eclipse_<version>.jar`, where a snapshot version carries the build time
-as its last part (`0.1.0.202610020950`; set `BUILD_QUALIFIER` to fix it) and a release has none. The pipeline builds it too (job `package:eclipse`).
+as its last part (`0.1.0.202610020950`; set `BUILD_QUALIFIER` to fix it) and a release has none.
 
 Copy the jar into `<ECLIPSE_HOME>/dropins`, remove any older jar of this plugin from there, and restart Eclipse. Open `.xq`, `.xqm`,
 `.xqy`, `.xql`, `.xqu`, `.xquery`, or `.xpath` files: the plugin registers its "XQuery Editor", which is the Generic Editor of Eclipse, as

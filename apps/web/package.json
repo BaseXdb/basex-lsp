@@ -8,8 +8,6 @@
   "dependencies": {
     "@basex/codemirror-lang-xquery": "*",
     "basex-cm6": "*",
-    "@codemirror/lang-markdown": "^6.5.2",
-    "@codemirror/lang-xml": "^6.1.0",
     "@codemirror/language": "^6.12.4",
     "@codemirror/lint": "^6.9.7",
     "@codemirror/state": "^6.7.6",

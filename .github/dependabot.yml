@@ -1,0 +1,26 @@
+version: 2
+
+# Open update pull requests for manual review and merging.
+updates:
+  # The root manifest and lockfile cover all npm workspaces.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
+    # Major npm updates remain individual pull requests.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - '*'

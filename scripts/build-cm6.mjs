@@ -9,9 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
-/** The commit that the script is built from, as BaseX has to know which one it took: the one of the CI, or of the working tree (`+` if it has changes). */
+/** The commit that the script is built from, so BaseX can identify its vendored copy (`+local changes` if the working tree has changes). */
 function commit() {
-  if (process.env.CI_COMMIT_SHORT_SHA) return process.env.CI_COMMIT_SHORT_SHA;
   try { return git('rev-parse', '--short', 'HEAD') + (git('status', '--porcelain') ? '+local changes' : ''); } catch { return 'unknown'; }
 }
 

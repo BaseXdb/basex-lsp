@@ -1,7 +1,7 @@
 import { XQuery } from './parser/XQuery.ts';
 import { validChar } from './errors.ts';
 import { decodeReferences, uriValue } from './navigate.ts';
-import type { Declaration, DeclarationKind, ElementBinding, Fold, Hint, Import, Literal, Names, Occurrence, TagPair, TokenType } from './model.ts';
+import type { Declaration, DeclarationKind, ElementBinding, Fold, Import, Literal, Names, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
 export interface Raw { begin: number; end: number; type: TokenType | 'name' | undefined; qualified: boolean; content?: boolean }
