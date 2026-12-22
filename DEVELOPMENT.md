@@ -199,6 +199,11 @@ Run the `package:*` commands above to create the `.vsix`, CodeMirror `.tgz`, Ecl
 The [CI workflow](.github/workflows/ci.yml) also runs on pushes, pull requests and manual dispatches. It uses Node.js 22 and
 the npm cache, runs the typecheck and tests, then builds each package in a separate matrix job. The Eclipse job sets up
 JDK 21 and downloads the pinned compile dependencies with `npm run eclipse:libs`.
+The Eclipse JARs are cached between workflow runs, with fallback to earlier caches when the download scripts change.
+Every cached or downloaded JAR is checked against a SHA-256 pin in `scripts/eclipse-libs.mjs`; no checksum sidecars are requested or stored.
+The cache is saved only after a successful job, so an initial failed download can still leave the next run without a cache.
+The downloader retries rate limits and temporary network/server failures up to four attempts, respecting `Retry-After`.
+If the server requests a wait longer than 60 seconds, it stops so the job can be retried later.
 
 Download packages from the **Artifacts** section of a successful workflow run under the repository's **Actions** tab.
 The artifacts are named `basex-lsp-vsix-<commit>`, `basex-codemirror-lang-xquery-<commit>`, `basex-cm6-<commit>` and

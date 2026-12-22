@@ -61,6 +61,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - name: Cache Eclipse compile dependencies
+        if: matrix.target == 'eclipse'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/eclipse-libs/plugins
+          key: ${{ runner.os }}-eclipse-libs-${{ hashFiles('scripts/eclipse-libs.mjs', 'scripts/eclipse-download.mjs', 'scripts/fetch-eclipse-libs.mjs') }}
+          restore-keys: ${{ runner.os }}-eclipse-libs-
       - name: Download Eclipse compile dependencies
         if: matrix.target == 'eclipse'
         run: npm run eclipse:libs
