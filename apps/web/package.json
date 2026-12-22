@@ -1,6 +1,6 @@
 {
   "name": "@basex/web",
-  "version": "1.0.0-SNAPSHOT",
+  "version": "2.0.0-SNAPSHOT",
   "private": true,
   "description": "A playground: the CodeMirror package of BaseX XQuery support, in the browser.",
   "license": "BSD-3-Clause AND Apache-2.0",
