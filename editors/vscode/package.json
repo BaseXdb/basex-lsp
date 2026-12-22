@@ -111,7 +111,7 @@
     ]
   },
   "devDependencies": {
-    "@types/vscode": "1.150.0",
+    "@types/vscode": "1.91.0",
     "vscode-languageclient": "^12.0.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"
