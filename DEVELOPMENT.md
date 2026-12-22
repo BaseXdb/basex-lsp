@@ -47,7 +47,7 @@ import only what the table says (the test `test/architecture.test.mts` checks it
 | `editors/vscode` | the VS Code extension: manifest, client, TextMate grammar | Node, `vscode`, `vscode-languageclient` |
 | `editors/eclipse` | the Eclipse plugin: file type, the LSP4E launcher (Java); its TM4E grammar is made from the one of VS Code | |
 | `editors/codemirror` | the CodeMirror 6 package (published as `@basex/codemirror-lang-xquery`): the language pack | `core`, CodeMirror, Lezer |
-| `editors/basex-cm6` | the editor of the BaseX DBA, built into the script `dist/basex-cm6-<version>.js` (private, not published) | the package, CodeMirror, Lezer, its theme |
+| `editors/basex-cm6` | the editor of the BaseX DBA, built into the script `dist/basex-cm6-<version>.js` (workspace private, not published to npm) | the package, CodeMirror, Lezer, its theme |
 | `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, the XML/Markdown composition of `basex-cm6`, CodeMirror and its themes |
 | `assets/` | what editors share: `language-configuration.json` (comments, brackets, the pairs that are closed when typed), the logo | |
 | `grammar/` | the EBNF grammar, copied from the REx repository | |
@@ -142,10 +142,70 @@ creates a deliverable (the `.vsix`, the `.tgz`, the jar, the script). A package 
 ## Versions
 
 The version of the root `package.json` is the canonical one: `x.y.z-SNAPSHOT` during development and `x.y.z` for a release
-(drop the suffix, then tag). `npm run version set <version>` writes it into all manifests, and a test fails if they
-disagree. The `.vsix` carries it as it is. The Eclipse plugin maps it as Tycho does: its manifest has `x.y.z.qualifier`,
-and a snapshot gets the UTC build time as qualifier (`0.1.0.202610020950`), or `$BUILD_QUALIFIER` if set; a release has
+(see [Releases](#releases)). `npm run version set <version>` writes it into all manifests, and a test fails if they
+disagree. Development starts at `1.0.0-SNAPSHOT`; after drafting release `1.0.0`, the workflow advances the default
+branch to `2.0.0-SNAPSHOT`, and so on. The `.vsix` carries its version as it is. The Eclipse plugin maps it as Tycho does: its manifest has `x.y.z.qualifier`,
+and a snapshot gets the UTC build time as qualifier (`1.0.0.202610020950`), or `$BUILD_QUALIFIER` if set; a release has
 none. The VS Code Marketplace does not accept `-SNAPSHOT`: publishing pre-releases there would need plain `x.y.z` numbers.
+
+## Releases
+
+Releases are independent of BaseX releases. A maintainer with repository write access runs **Actions → Release → Run
+workflow** from the default branch. Leave the version input blank for automatic versions `1.0.0`, `2.0.0`, `3.0.0`, …,
+with release titles **1**, **2**, **3**, …. The workflow finds the highest first component among all three-component
+tags and release versions visible to the read-only build job, then adds one; it starts at `1.0.0` if none exists.
+It compares numbers, not creation dates or alphabetical order, and ignores tags with other formats.
+Drafts reserve their version numbers: workflow drafts have tags, and the publishing job rechecks all tags and releases
+with its write token immediately before tagging. If a manually created draft without a tag reserves the selected
+version, publishing fails before creating a tag; rerun with an unused version override.
+
+For an exceptional release, enter an unused three-component version as an override. A version `N.0.0` has the title
+`N`; other overrides, such as `2.1.0`, use the full version as the title to distinguish them. Tags and package versions
+always retain all three components, without a `v` prefix, leading zeros or suffix. Each component must fit an
+Eclipse/OSGi integer (0–2147483647). This is a release counter, rather than a Semantic Versioning compatibility promise;
+dependency tools will classify each automatic update as a major version change.
+
+The [release workflow](.github/workflows/release.yml) prepares all manifests, the lockfile and README for that version
+in a separate release commit. It runs typechecking and tests, then builds all packages and the playground. Only after
+these succeed does it push an annotated version tag and create a **draft** GitHub release with generated release notes.
+The build job has read-only repository access. A separate publishing job has write access and installs no npm
+dependencies: it receives the versioned source as a Git bundle and the built assets through immutable workflow
+artifacts, verifies the source commit and asset checksums, then creates the tag and draft. Its helper scripts come
+from the original checkout; it does not execute scripts from the downloaded bundle or packages.
+After the draft and all its assets have been created successfully, the workflow prepares a separate snapshot commit
+on the latest default branch: the next available `N.0.0-SNAPSHOT`, considering all tags and drafts again. It updates
+the manifests, lockfile and README, preserving a development version that is already further ahead. Fetching the
+latest branch preserves changes made during the build; the push never forces an update.
+
+Review the notes and assets, then **publish the draft manually** from the link in the workflow summary. Advancing the
+snapshot does not publish the release. The workflow does not publish to npm, the VS Code Marketplace or Pages;
+the existing CI workflow continues to deploy the playground. The snapshot push uses `GITHUB_TOKEN`, so it does not
+trigger another CI run; CI can still be dispatched manually.
+
+Each draft contains these assets (GitHub also provides source archives for the tag):
+
+| Asset | Contents |
+| --- | --- |
+| `basex-lsp-<version>.vsix` | VS Code extension, including the language server |
+| `basex-codemirror-lang-xquery-<version>.tgz` | CodeMirror npm package |
+| `basex-cm6-<version>.js` | Standalone BaseX DBA editor |
+| `org.basex.lsp.eclipse_<version>.jar` | Eclipse plugin, including the language server |
+| `basex-playground-<version>.tar.gz` | Static playground (`index.html`, `main.js`, `basex.svg`), without source maps |
+| `SHA256SUMS` | SHA-256 checksums of the five assets above |
+
+After downloading all five assets and `SHA256SUMS` into one directory, verify them with `sha256sum -c SHA256SUMS`
+on Linux, or compare `Get-FileHash -Algorithm SHA256 <file>` with the corresponding entry on PowerShell.
+Serve the extracted playground through a static HTTP server, as for the local build below.
+
+The workflow rejects existing tags and releases, including drafts, and serializes release runs. For recovery, it also
+saves its assets as an Actions artifact before uploading them to the draft. If uploading fails after the tag was
+pushed, inspect the existing tag and draft and recover using that artifact; a rerun deliberately refuses to overwrite
+the version. A pushed tag and its source commit are public even while the release remains a draft.
+
+If the snapshot push is blocked by branch protection or a concurrent branch update, the completed draft and its
+assets remain available. On the latest default branch, run `node scripts/release.mjs snapshot <next-version>-SNAPSHOT`
+and `node scripts/version.mjs`, then commit the version update through the usual branch/PR process. The workflow's
+token must be allowed to push to the default branch for this step to complete automatically.
 
 ## Playground
 
@@ -205,9 +265,7 @@ The cache is saved only after a successful job, so an initial failed download ca
 The downloader retries rate limits and temporary network/server failures up to four attempts, respecting `Retry-After`.
 If the server requests a wait longer than 60 seconds, it stops so the job can be retried later.
 
-Download packages from the **Artifacts** section of a successful workflow run under the repository's **Actions** tab.
-The artifacts are named `basex-lsp-vsix-<commit>`, `basex-codemirror-lang-xquery-<commit>`, `basex-cm6-<commit>` and
-`basex-lsp-eclipse-<commit>`, and are retained for 30 days. Each download is a ZIP containing its deliverable.
+Download packages from [Releases](/../../releases); see [Releases](#releases) above for the release process and checksums.
 The playground is built separately and deployed as described above. Only the deployment job has Pages and OIDC write permissions;
 the test and build jobs have read-only repository access. Action versions are pinned to commit hashes, with their release versions in comments.
 

@@ -1,7 +1,8 @@
 # basex-cm6
 
 The editor of the BaseX DBA: CodeMirror 6 with the language support of this repository (`@basex/codemirror-lang-xquery`), built into
-one script, `dist/basex-cm6-<version>.js`. It is private and not published; BaseX takes the script and copies it into the DBA as `basex-cm6.js`. The old DBA bundle is `cm6.js`, which the DBA pages (and basex-help) still load: their includes will name the new file when the editor is integrated.
+one script, `dist/basex-cm6-<version>.js`. The workspace is private and is not published to npm; the built script is available from
+[Releases](/../../releases). BaseX takes the script and copies it into the DBA as `basex-cm6.js`. The old DBA bundle is `cm6.js`, which the DBA pages (and basex-help) still load: their includes will name the new file when the editor is integrated.
 
 ## Interface
 
@@ -19,5 +20,5 @@ npm run build:cm6      # dist/basex-cm6-<version>.js
 npm run package:cm6    # typecheck, then the same
 ```
 
-The CI job `package:cm6` keeps `dist/basex-cm6-<version>.js` as an artifact; its banner holds the notices and the full license texts (MIT, BSD 3-Clause, Apache 2.0), so the script is all that is needed. The banner of the script names the commit of this repository that it was built from
+Each release includes `basex-cm6-<version>.js`; its banner holds the notices and the full license texts (MIT, BSD 3-Clause, Apache 2.0), so the script is all that is needed. The banner of the script names the commit of this repository that it was built from
 (`+local changes` for a build from a modified working tree) and the time of the build (UTC): that of the commit, or the current time for a modified working tree, so that the script of a commit is always the same: when BaseX takes a new script (into the static files of the DBA), record that commit.

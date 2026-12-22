@@ -1,0 +1,200 @@
+name: Release
+run-name: Release ${{ inputs.version || '(automatic version)' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override, e.g. 10.0.0; blank selects the next N.0.0'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.RELEASE_VERSION }}
+      title: ${{ steps.version.outputs.RELEASE_TITLE }}
+      commit: ${{ steps.source.outputs.commit }}
+      source-artifact: ${{ steps.upload-source.outputs.artifact-id }}
+      assets-artifact: ${{ steps.upload-assets.outputs.artifact-id }}
+    env:
+      RELEASE_VERSION_OVERRIDE: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Select and validate release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo '::error::Run the release workflow from the default branch.'
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/release-versions.txt"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/release-versions.txt"
+          node scripts/release.mjs select "$RELEASE_VERSION_OVERRIDE" "$RUNNER_TEMP/release-versions.txt" > "$RUNNER_TEMP/release-selection.env"
+          cat "$RUNNER_TEMP/release-selection.env" >> "$GITHUB_ENV"
+          cat "$RUNNER_TEMP/release-selection.env" >> "$GITHUB_OUTPUT"
+      - name: Show selected version
+        run: |
+          printf 'Release %s (tag %s)\n' "$RELEASE_TITLE" "$RELEASE_VERSION"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/eclipse-libs/plugins
+          key: ${{ runner.os }}-eclipse-libs-${{ hashFiles('scripts/eclipse-libs.mjs', 'scripts/eclipse-download.mjs', 'scripts/fetch-eclipse-libs.mjs') }}
+          restore-keys: ${{ runner.os }}-eclipse-libs-
+      - name: Prepare versioned source commit
+        id: source
+        run: |
+          test -z "$(git status --porcelain)"
+          node scripts/release.mjs prepare "$RELEASE_VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md package.json package-lock.json packages/*/package.json editors/*/package.json apps/*/package.json editors/eclipse/META-INF/MANIFEST.MF
+          if ! git diff --cached --quiet; then
+            git commit -m "Release $RELEASE_VERSION"
+          fi
+          test -z "$(git status --porcelain)"
+          node scripts/version.mjs
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git bundle create "$RUNNER_TEMP/release-source.bundle" HEAD
+      - name: Save versioned source
+        id: upload-source
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-source-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-source.bundle
+          if-no-files-found: error
+          retention-days: 30
+      - run: npm ci
+      - name: Typecheck and test
+        run: |
+          npm run typecheck
+          npm test
+      - name: Build release packages
+        run: |
+          npm run eclipse:libs
+          node scripts/package-vscode.mjs
+          node scripts/package-codemirror.mjs
+          node scripts/build-cm6.mjs
+          node scripts/package-eclipse.mjs
+          node scripts/build-web.mjs
+          node scripts/release.mjs assets "$RELEASE_VERSION"
+          test -z "$(git status --porcelain)"
+      - name: Save release assets for recovery
+        id: upload-assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ env.RELEASE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Create draft and advance snapshot
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+      RELEASE_TITLE: ${{ needs.build.outputs.title }}
+      RELEASE_COMMIT: ${{ needs.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Download versioned source
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.source-artifact }}
+          path: ${{ runner.temp }}/release-source
+          merge-multiple: true
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.assets-artifact }}
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+      - name: Verify release handoff
+        run: |
+          node scripts/release.mjs validate "$RELEASE_VERSION"
+          node scripts/release.mjs verify "$RELEASE_VERSION" "$RUNNER_TEMP/release-assets" > "$RUNNER_TEMP/release-files.txt"
+          [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git bundle verify "$RUNNER_TEMP/release-source/release-source.bundle"
+          git fetch "$RUNNER_TEMP/release-source/release-source.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_COMMIT"
+          git merge-base --is-ancestor "$GITHUB_SHA" "$RELEASE_COMMIT"
+      - name: Create tag and draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/release-versions.txt"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/release-versions.txt"
+          node scripts/release.mjs select "$RELEASE_VERSION" "$RUNNER_TEMP/release-versions.txt"
+          mapfile -t assets < "$RUNNER_TEMP/release-files.txt"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          git tag -a "$RELEASE_VERSION" "$RELEASE_COMMIT" -m "Release $RELEASE_VERSION"
+          git push origin "refs/tags/$RELEASE_VERSION"
+          release_url="$(gh release create "$RELEASE_VERSION" "${assets[@]}" --verify-tag --draft --title "$RELEASE_TITLE" --generate-notes)"
+          {
+            printf '## Draft release %s (tag %s)\n\n' "$RELEASE_TITLE" "$RELEASE_VERSION"
+            printf '[Review and publish the draft](%s). Nothing has been published automatically.\n\n' "$release_url"
+            printf 'Source commit: `%s`\n' "$RELEASE_COMMIT"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Advance default branch snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          test -z "$(git status --porcelain)"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/release-versions.txt"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/release-versions.txt"
+          next_snapshot="$(node scripts/release.mjs next-snapshot "$RELEASE_VERSION" "$RUNNER_TEMP/release-versions.txt")"
+          git fetch origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          git switch --detach "refs/remotes/origin/$DEFAULT_BRANCH"
+          node scripts/release.mjs snapshot "$next_snapshot"
+          node scripts/version.mjs
+          git add -- README.md package.json package-lock.json packages/*/package.json editors/*/package.json apps/*/package.json editors/eclipse/META-INF/MANIFEST.MF
+          if git diff --cached --quiet; then
+            printf '\nThe default branch already has the upcoming snapshot version.\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          actual_snapshot="$(node -p "require('./package.json').version")"
+          git commit -m "Prepare $actual_snapshot"
+          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
+          printf '\nAdvanced `%s` to `%s`. The release remains a draft.\n' "$DEFAULT_BRANCH" "$actual_snapshot" >> "$GITHUB_STEP_SUMMARY"

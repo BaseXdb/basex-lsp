@@ -34,7 +34,7 @@ export function problems() {
 }
 
 /** Sets the version in all manifests, by changing the text only, so that nothing else in them moves. */
-function set(version) {
+export function setVersion(version) {
   if (!VERSION.test(version)) throw new Error('Use x.y.z or x.y.z-SNAPSHOT');
   for (const file of manifests()) {
     writeFileSync(file, readFileSync(file, 'utf8').replace(/"version": "[^"]*"/, () => `"version": "${version}"`));
@@ -48,7 +48,7 @@ function set(version) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, version] = process.argv.slice(2);
-  if (command === 'set') { set(version); console.log(`version ${version}`); }
+  if (command === 'set') { setVersion(version); console.log(`version ${version}`); }
   else {
     const found = problems();
     if (found.length) { console.error(found.join('\n')); process.exit(1); }

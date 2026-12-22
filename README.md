@@ -3,7 +3,7 @@
 XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
 XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the
 grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror runs it in the browser.
-*Pre-release (0.1.0-SNAPSHOT).*
+*Development (1.0.0-SNAPSHOT).*
 
 ## What it does
 
@@ -58,11 +58,10 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 
 ## Installation
 
-Download the packages from the **Artifacts** section of a successful **Actions** run and extract the ZIP files,
-or build them locally as described in [DEVELOPMENT.md](DEVELOPMENT.md#packaging). You must sign in to GitHub to download
-artifacts. Artifacts expire after 30 days, so there may be no packages available after a period without builds.
+Download packages and `SHA256SUMS` from [Releases](/../../releases), or build them locally as described in
+[DEVELOPMENT.md](DEVELOPMENT.md#packaging).
 
-**VS Code** (1.91 or later): take `basex-lsp-<version>.vsix` from the `basex-lsp-vsix-<commit>` artifact
+**VS Code** (1.91 or later): download `basex-lsp-<version>.vsix` from a release
 (or build it with `npm run package:vscode`), then in the Extensions view choose *...* → *Install from VSIX...*, or run
 `code --install-extension basex-lsp-<version>.vsix`. Reload the window.
 
