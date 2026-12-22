@@ -170,7 +170,7 @@ in a separate release commit. It runs typechecking and tests, then builds all pa
 these succeed does it push an annotated version tag and create a **draft** GitHub release with generated release notes.
 The build job has read-only repository access. A separate publishing job has write access and installs no npm
 dependencies: it receives the versioned source as a Git bundle and the built assets through immutable workflow
-artifacts, verifies the source commit and asset checksums, then creates the tag and draft. Its helper scripts come
+artifacts, verifies the source commit and the set of assets, then creates the tag and draft. Its helper scripts come
 from the original checkout; it does not execute scripts from the downloaded bundle or packages.
 After the draft and all its assets have been created successfully, the workflow prepares a separate snapshot commit
 on the latest default branch: the next available `N.0.0-SNAPSHOT`, considering all tags and drafts again. It updates
@@ -191,10 +191,9 @@ Each draft contains these assets (GitHub also provides source archives for the t
 | `basex-cm6-<version>.js` | Standalone BaseX DBA editor |
 | `org.basex.lsp.eclipse_<version>.jar` | Eclipse plugin, including the language server |
 | `basex-playground-<version>.tar.gz` | Static playground (`index.html`, `main.js`, `basex.svg`), without source maps |
-| `SHA256SUMS` | SHA-256 checksums of the five assets above |
 
-After downloading all five assets and `SHA256SUMS` into one directory, verify them with `sha256sum -c SHA256SUMS`
-on Linux, or compare `Get-FileHash -Algorithm SHA256 <file>` with the corresponding entry on PowerShell.
+To verify a download, compare `sha256sum <file>` on Linux, or `Get-FileHash -Algorithm SHA256 <file>` on PowerShell,
+with the digest that GitHub shows for the asset on the release page.
 Serve the extracted playground through a static HTTP server, as for the local build below.
 
 The workflow rejects existing tags and releases, including drafts, and serializes release runs. For recovery, it also

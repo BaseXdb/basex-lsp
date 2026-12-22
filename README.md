@@ -58,7 +58,7 @@ grammar follows it. VS Code and Eclipse get the analysis from a language server 
 
 ## Installation
 
-Download packages and `SHA256SUMS` from [Releases](/../../releases), or build them locally as described in
+Download packages from [Releases](/../../releases), or build them locally as described in
 [DEVELOPMENT.md](DEVELOPMENT.md#packaging).
 
 **VS Code** (1.91 or later): download `basex-lsp-<version>.vsix` from a release

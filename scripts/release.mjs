@@ -1,5 +1,4 @@
 // Release preparation only: this script never commits, tags, pushes or creates a GitHub release.
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -78,29 +77,17 @@ async function assertPackageVersion(root, version) {
   if (actual !== version) throw new Error(`Package version ${actual} does not match release ${version}.`);
 }
 
-async function checksumText(directory, version) {
-  const lines = [];
+export async function checkAssets(directory, version) {
   for (const file of releaseFiles(version)) {
-    const target = path.join(directory, file);
-    const info = await stat(target);
+    const info = await stat(path.join(directory, file));
     if (!info.isFile() || info.size === 0) throw new Error(`Release asset is not a non-empty file: ${file}`);
-    const digest = createHash('sha256').update(await readFile(target)).digest('hex');
-    lines.push(`${digest}  ${file}\n`);
   }
-  return lines.join('');
-}
-
-export async function writeChecksums(directory, version) {
-  await writeFile(path.join(directory, 'SHA256SUMS'), await checksumText(directory, version));
 }
 
 export async function verifyAssets(directory, version) {
-  const expected = [...releaseFiles(version), 'SHA256SUMS'].sort();
   const actual = (await readdir(directory)).sort();
-  if (actual.join('\n') !== expected.join('\n')) throw new Error('The release asset directory does not contain exactly the expected files.');
-  if (await readFile(path.join(directory, 'SHA256SUMS'), 'utf8') !== await checksumText(directory, version)) {
-    throw new Error('Release asset checksums do not match SHA256SUMS.');
-  }
+  if (actual.join('\n') !== releaseFiles(version).join('\n')) throw new Error('The release asset directory does not contain exactly the expected files.');
+  await checkAssets(directory, version);
 }
 
 export async function prepareAssets(root, version) {
@@ -110,7 +97,7 @@ export async function prepareAssets(root, version) {
   // GNU tar interprets a Windows drive prefix in an archive path as a remote host.
   execFileSync('tar', ['-czf', `dist/basex-playground-${version}.tar.gz`,
     '-C', 'apps/web/out', 'index.html', 'main.js', 'basex.svg'], { cwd: root, stdio: 'inherit' });
-  await writeChecksums(dist, version);
+  await checkAssets(dist, version);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -130,14 +117,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (command === 'assets') await prepareAssets(process.cwd(), version);
   else if (command === 'verify') {
     await verifyAssets(versionsFile, version);
-    for (const file of [...releaseFiles(version), 'SHA256SUMS']) console.log(path.join(versionsFile, file));
+    for (const file of releaseFiles(version)) console.log(path.join(versionsFile, file));
   } else if (command === 'files') {
     await assertPackageVersion(process.cwd(), version);
-    for (const file of [...releaseFiles(version), 'SHA256SUMS']) {
-      const target = path.join('dist', file);
-      const info = await stat(target);
-      if (!info.isFile() || info.size === 0) throw new Error(`Missing or empty release asset: ${target}`);
-      console.log(target);
-    }
+    await checkAssets('dist', version);
+    for (const file of releaseFiles(version)) console.log(path.join('dist', file));
   } else throw new Error('Usage: node scripts/release.mjs select "[x.y.z]" versions-file | next-snapshot x.y.z versions-file | snapshot x.y.z-SNAPSHOT | verify x.y.z assets-directory | validate|prepare|assets|files x.y.z');
 }

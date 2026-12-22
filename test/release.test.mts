@@ -1,11 +1,10 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { nextSnapshot, prepareAssets, releaseFiles, releaseTitle, selectVersion, validateVersion, verifyAssets, writeChecksums } from '../scripts/release.mjs';
+import { nextSnapshot, prepareAssets, releaseFiles, releaseTitle, selectVersion, validateVersion, verifyAssets, checkAssets } from '../scripts/release.mjs';
 
 async function temporary(t: TestContext) {
   const dir = await mkdtemp(path.join(tmpdir(), 'basex-release-test-'));
@@ -116,42 +115,25 @@ test('release and snapshot preparation keep all manifests, the lockfile and READ
   assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /^\*Version 13\.1\.0\.\*$/m);
 });
 
-test('SHA256SUMS covers exactly the five named assets with their actual hashes', async t => {
+test('a release has five named assets, none of them missing or empty', async t => {
   const dir = await temporary(t);
   const files = releaseFiles('1.2.3');
   assert.deepEqual(files, ['basex-cm6-1.2.3.js', 'basex-codemirror-lang-xquery-1.2.3.tgz',
     'basex-lsp-1.2.3.vsix', 'basex-playground-1.2.3.tar.gz', 'org.basex.lsp.eclipse_1.2.3.jar']);
-  for (const file of files) await writeFile(path.join(dir, file), `content of ${file}`);
-  await writeFile(path.join(dir, 'unrelated-file'), 'not a release asset');
-  await writeChecksums(dir, '1.2.3');
-  const expected = files.map(file => `${createHash('sha256').update(`content of ${file}`).digest('hex')}  ${file}\n`).join('');
-  assert.equal(await readFile(path.join(dir, 'SHA256SUMS'), 'utf8'), expected);
-});
-
-test('release checksums reject missing and empty assets', async t => {
-  const dir = await temporary(t);
-  const files = releaseFiles('1.2.3');
-  await assert.rejects(writeChecksums(dir, '1.2.3'), /ENOENT/);
+  await assert.rejects(checkAssets(dir, '1.2.3'), /ENOENT/);
   for (const file of files) await writeFile(path.join(dir, file), 'asset');
+  await checkAssets(dir, '1.2.3');
   await writeFile(path.join(dir, files[2]), '');
-  await assert.rejects(writeChecksums(dir, '1.2.3'), /non-empty file/);
-  await assert.rejects(readFile(path.join(dir, 'SHA256SUMS')), /ENOENT/);
+  await assert.rejects(checkAssets(dir, '1.2.3'), /non-empty file/);
 });
 
-test('publishing verifies the exact asset set and rejects modified assets or checksums', async t => {
+test('publishing verifies the exact asset set', async t => {
   const dir = await temporary(t);
   const files = releaseFiles('1.2.3');
   for (const file of files) await writeFile(path.join(dir, file), file);
-  await writeChecksums(dir, '1.2.3');
   await verifyAssets(dir, '1.2.3');
   assert.deepEqual(execFileSync(process.execPath, ['scripts/release.mjs', 'verify', '1.2.3', dir],
-    { encoding: 'utf8' }).trim().split(/\r?\n/).sort(), [...files, 'SHA256SUMS'].map(file => path.join(dir, file)).sort());
-  await writeFile(path.join(dir, files[0]), 'modified asset');
-  await assert.rejects(verifyAssets(dir, '1.2.3'), /checksums do not match/);
-  await writeFile(path.join(dir, files[0]), files[0]);
-  await writeFile(path.join(dir, 'SHA256SUMS'), 'invalid checksum manifest');
-  await assert.rejects(verifyAssets(dir, '1.2.3'), /checksums do not match/);
-  await writeChecksums(dir, '1.2.3');
+    { encoding: 'utf8' }).trim().split(/\r?\n/).sort(), files.map(file => path.join(dir, file)).sort());
   await writeFile(path.join(dir, 'unexpected-file'), 'not a release asset');
   await assert.rejects(verifyAssets(dir, '1.2.3'), /exactly the expected files/);
 });
@@ -172,5 +154,4 @@ test('playground release archive contains only the deployable files and requires
   const archive = 'basex-playground-1.2.3.tar.gz';
   assert.deepEqual(execFileSync('tar', ['-tzf', archive], { cwd: dist, encoding: 'utf8' }).trim().split(/\r?\n/).sort(),
     ['basex.svg', 'index.html', 'main.js']);
-  assert.equal((await readFile(path.join(dist, 'SHA256SUMS'), 'utf8')).trim().split('\n').length, 5);
 });
