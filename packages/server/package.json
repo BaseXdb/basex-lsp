@@ -1,6 +1,6 @@
 {
   "name": "@basex/server",
-  "version": "1.0.0-SNAPSHOT",
+  "version": "1.0.0",
   "private": true,
   "description": "The XQuery language server of BaseX (LSP over stdio or IPC), with BaseX module resolution.",
   "license": "BSD-3-Clause AND Apache-2.0",

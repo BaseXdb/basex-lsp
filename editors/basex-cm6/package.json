@@ -1,6 +1,6 @@
 {
   "name": "basex-cm6",
-  "version": "1.0.0-SNAPSHOT",
+  "version": "1.0.0",
   "private": true,
   "description": "The CodeMirror 6 editor of the BaseX DBA and of the BaseX wiki: one self-contained script, with the window.CM6 interface that the DBA has.",
   "license": "BSD-3-Clause AND Apache-2.0",
