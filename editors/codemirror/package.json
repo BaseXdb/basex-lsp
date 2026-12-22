@@ -1,6 +1,6 @@
 {
   "name": "@basex/codemirror-lang-xquery",
-  "version": "1.0.0-SNAPSHOT",
+  "version": "2.0.0-SNAPSHOT",
   "description": "BaseX XQuery language pack for CodeMirror 6: colours, errors, folding, completion, hover and signature help for the XQuery dialect of BaseX, from a REx parser",
   "keywords": [
     "codemirror",
