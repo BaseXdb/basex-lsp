@@ -7,6 +7,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Keep VS Code API types aligned with the minimum supported editor version.
+    ignore:
+      - dependency-name: '@types/vscode'
+        versions: ['*']
     groups:
       npm-minor-and-patch:
         patterns:
