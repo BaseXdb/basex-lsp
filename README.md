@@ -1,6 +1,4 @@
-<img src="assets/media/basex.svg" alt="BaseX" width="96" align="right">
-
-# basex-lsp
+# basex-lsp <img src="assets/media/basex.svg" alt="BaseX" width="40" align="right">
 
 XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
 XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the

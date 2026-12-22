@@ -28,6 +28,28 @@ test('keywords in the role of names are names', () => {
   ]);
 });
 
+test('function assertions retain annotation roles, including annotations with empty arguments', () => {
+  for (const annotation of ['%a:marker', '%a:marker()', '%a:marker("value")']) {
+    for (const expression of [
+      `declare ${annotation} function local:f() { 1 }; local:f()`,
+      `1 instance of ${annotation} function(*)`,
+      `1 instance of ${annotation} function(xs:integer) as xs:integer`,
+    ]) {
+      const text = `declare namespace a = "urn:a"; ${expression}`;
+      const analysis = analyze(text);
+      assert.deepEqual(analysis.errors, [], text);
+      assert.deepEqual(analysis.problems, [], text);
+      assert.deepEqual(analysis.warnings, [], text);
+      assert.deepEqual(show(text).filter(t => t.startsWith('decorator:')), ['decorator:%a:marker'], text);
+      assert.deepEqual(show(text).filter(t => t.startsWith('type:')),
+        expression.includes('xs:integer') ? ['type:xs:integer', 'type:xs:integer'] : [], text);
+    }
+  }
+  const unbound = analyze('1 instance of %unknown:marker() function(*)');
+  assert.deepEqual(unbound.errors, []);
+  assert.deepEqual(unbound.problems.map(p => p.code), ['XPST0081']);
+});
+
 test('comments are nested, and split at line ends', () => {
   assert.deepEqual(tokenize('(1, (: a (: b :)\r\n c :) 2)'), [
     { line: 0, start: 1, length: 1, type: 'number' },
