@@ -12,7 +12,7 @@
   "license": "BSD-3-Clause AND Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/GuntherRademacher/basex-lsp"
+    "url": "https://github.com/BaseXdb/basex-lsp"
   },
   "type": "module",
   "main": "./dist/index.cjs",
