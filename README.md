@@ -3,7 +3,7 @@
 XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
 XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the
 grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror runs it in the browser.
-*Development (3.0.0-SNAPSHOT).*
+*Version 2.0.0.*
 
 ## What it does
 
