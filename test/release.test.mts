@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { nextSnapshot, prepareAssets, releaseFiles, releaseTitle, selectVersion, validateVersion, verifyAssets, checkAssets } from '../scripts/release.mjs';
+import { nextSnapshot, prepareAssets, previousRelease, releaseFiles, releaseTitle, selectVersion, validateVersion, verifyAssets, checkAssets } from '../scripts/release.mjs';
 
 async function temporary(t: TestContext) {
   const dir = await mkdtemp(path.join(tmpdir(), 'basex-release-test-'));
@@ -45,6 +45,14 @@ test('release overrides must be valid and unused, and automatic versions cannot 
     assert.throws(() => selectVersion([], invalid), /three-component release version/);
   }
   assert.throws(() => selectVersion(['2147483647.0.0']), /three-component release version/);
+});
+
+test('release notes start at the highest published release below the new one', () => {
+  assert.equal(previousRelease([], '1.0.0'), '');
+  assert.equal(previousRelease(['1.0.0'], '2.0.0'), '1.0.0');
+  assert.equal(previousRelease(['2.0.0', '10.0.0', '9.0.0', 'preview'], '11.0.0'), '10.0.0');
+  assert.equal(previousRelease(['1.0.0', '3.0.0'], '2.1.0'), '1.0.0');
+  assert.equal(previousRelease(['2.0.0'], '2.0.0'), '');
 });
 
 test('release titles shorten counter versions while preserving exceptional override versions', () => {

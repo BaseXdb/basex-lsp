@@ -165,12 +165,15 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/release-versions.txt"
           node scripts/release.mjs select "$RELEASE_VERSION" "$RUNNER_TEMP/release-versions.txt"
           mapfile -t assets < "$RUNNER_TEMP/release-files.txt"
+          # Release tags are not on the default branch, so GitHub cannot find the start of the notes itself.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name' > "$RUNNER_TEMP/release-published.txt"
+          previous="$(node scripts/release.mjs previous "$RELEASE_VERSION" "$RUNNER_TEMP/release-published.txt")"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           gh auth setup-git
           git tag -a "$RELEASE_VERSION" "$RELEASE_COMMIT" -m "Release $RELEASE_VERSION"
           git push origin "refs/tags/$RELEASE_VERSION"
-          release_url="$(gh release create "$RELEASE_VERSION" "${assets[@]}" --verify-tag --draft --title "$RELEASE_TITLE" --generate-notes)"
+          release_url="$(gh release create "$RELEASE_VERSION" "${assets[@]}" --verify-tag --draft --title "$RELEASE_TITLE" --generate-notes ${previous:+--notes-start-tag "$previous"})"
           {
             printf '## Draft release %s (tag %s)\n\n' "$RELEASE_TITLE" "$RELEASE_VERSION"
             printf '[Review and publish the draft](%s). Nothing has been published automatically.\n\n' "$release_url"

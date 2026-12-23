@@ -23,6 +23,14 @@ export function selectVersion(existingVersions, override = '') {
   return version;
 }
 
+/** The highest of the published releases below the given one, or '' if there is none. */
+export function previousRelease(published, version) {
+  validateVersion(version);
+  const compare = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+  return published.filter(other => /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(other) && compare(other, version) < 0)
+    .sort(compare).at(-1) ?? '';
+}
+
 export function releaseTitle(version) {
   validateVersion(version);
   return version.endsWith('.0.0') ? version.split('.')[0] : version;
@@ -111,6 +119,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else if (command === 'next-snapshot') {
     const existing = (await readFile(versionsFile, 'utf8')).split(/\r?\n/).filter(Boolean);
     console.log(nextSnapshot(existing, version));
+  } else if (command === 'previous') {
+    const published = (await readFile(versionsFile, 'utf8')).split(/\r?\n/).filter(Boolean);
+    console.log(previousRelease(published, version));
   } else if (command === 'validate') console.log(`Release version: ${validateVersion(version)}`);
   else if (command === 'prepare') await prepareVersion(version);
   else if (command === 'snapshot') console.log(await prepareSnapshot(version));
@@ -122,5 +133,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await assertPackageVersion(process.cwd(), version);
     await checkAssets('dist', version);
     for (const file of releaseFiles(version)) console.log(path.join('dist', file));
-  } else throw new Error('Usage: node scripts/release.mjs select "[x.y.z]" versions-file | next-snapshot x.y.z versions-file | snapshot x.y.z-SNAPSHOT | verify x.y.z assets-directory | validate|prepare|assets|files x.y.z');
+  } else throw new Error('Usage: node scripts/release.mjs select "[x.y.z]" versions-file | next-snapshot x.y.z versions-file | previous x.y.z published-file | snapshot x.y.z-SNAPSHOT | verify x.y.z assets-directory | validate|prepare|assets|files x.y.z');
 }

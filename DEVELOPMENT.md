@@ -169,6 +169,8 @@ dependency tools will classify each automatic update as a major version change.
 The [release workflow](.github/workflows/release.yml) prepares all manifests, the lockfile and README for that version
 in a separate release commit. It runs typechecking and tests, then builds all packages and the playground. Only after
 these succeed does it push an annotated version tag and create a **draft** GitHub release with generated release notes.
+The notes start at the highest published release below the new one. GitHub lists merged pull requests only, so add
+changes that were pushed directly by hand.
 The build job has read-only repository access. A separate publishing job has write access and installs no npm
 dependencies: it receives the versioned source as a Git bundle and the built assets through immutable workflow
 artifacts, verifies the source commit and the set of assets, then creates the tag and draft. Its helper scripts come
