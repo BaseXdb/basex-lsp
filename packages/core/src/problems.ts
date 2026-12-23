@@ -1,7 +1,7 @@
 import type { Classifier } from './classify.ts';
 import { builtinsByKey, builtinsIn } from './functions.ts';
 import { mayBeJavaClass } from './java.ts';
-import { localName, PREDECLARED_URIS } from './navigate.ts';
+import { constructorMayTake, constructorRange, localName, PREDECLARED_URIS, typeKeyOf } from './navigate.ts';
 import { isBuiltInType } from './types.ts';
 import type { Analysis, Occurrence, Problem } from './model.ts';
 
@@ -35,6 +35,12 @@ export const unknownType = (o: Occurrence): Problem => ({ begin: o.begin, end: o
 
 /** The problem of a variable that is not declared. */
 export const undeclaredVariable = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0008', message: `Undeclared variable: $${o.name}.` });
+
+/** The problem of a call or reference of a function that another module declares as private. */
+export const privateFunction = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0017', message: `Function not visible: ${o.name}.` });
+
+/** The problem of a variable that another module declares as private. */
+export const privateVariable = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0008', message: `Variable $${o.name} is private.` });
 
 /** The arities of the declared functions, from their numbers of required parameters up to their numbers of parameters. */
 export const declaredArities = (functions: Occurrence[]): number[] =>
@@ -72,8 +78,13 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
   }
 
   // XPST0017: a function that is unknown, or not known with this number of arguments
-  const declared = occurrences.filter(o => o.kind === 'function' && o.declaration);
-  const types = new Set(occurrences.filter(o => o.kind === 'type' && o.declaration).map(o => names.key(o).slice('type '.length)));
+  // the declarations of functions and types by expanded name, which has the kind: each call is looked up
+  const declarations = new Map<string, Occurrence[]>();
+  for (const o of occurrences) {
+    if (!o.declaration || o.kind === 'variable') continue;
+    const key = names.key(o), known = declarations.get(key);
+    if (known) known.push(o); else declarations.set(key, [o]);
+  }
   for (const o of occurrences) {
     if (o.kind !== 'function' || o.declaration || hasUnbound(o) || unjudged(o)) continue;
     const uri = names.namespace(o);
@@ -82,39 +93,55 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
     const keys = [names.key(o)];
     if (names.fallsBackToFn(o)) keys.push(`function {${FN}}${o.name}`);
     const arity = o.arity ?? 0;
-    const own = keys.map(k => declared.filter(d => names.key(d) === k));
+    const own = keys.map(k => declarations.get(k) ?? []);
     const builtin = keys.map(k => builtinsByKey(k));
     const fits = (d: Occurrence) => arity >= d.required! && arity <= d.arity!;
+    // the name may as well be that of the constructor function of a declared type, which exists beside the functions
+    const typed = declarations.get(typeKeyOf(keys[0])) ?? [];
+    const constructor = typed.some(constructorRange) ? [0, 1] : [];
+    if (typed.some(t => constructorMayTake(t, arity)) || (o.keywords && constructor.length)) continue;
     if (o.keywords && (own.flat().length || builtin.flat().length)) continue;   // the arity does not say which parameters are supplied
     if (own[0].some(fits) || builtin.flat().some(b => arity >= b.required && (b.variadic || arity <= b.params.length))) continue;
     const arities = builtin.flat().length   // of the built-in functions, if there are some, as BaseX picks them over declared ones
       ? builtin.flat().flatMap(b => b.variadic ? [-b.required] : Array.from({ length: b.params.length - b.required + 1 }, (_, i) => b.required + i))
-      : declaredArities(own.flat());
-    // no function of the name: but the name may be the constructor function of a declared type, or of a type of an imported schema
-    if (!arities.length && (types.has(keys[0].slice('function '.length)) || facts.schemas)) continue;
+      : [...new Set([...constructor, ...declaredArities(own.flat())])].sort((a, b) => a - b);
+    // no function of the name: it may be the constructor function of a type of an imported schema
+    if (!arities.length && facts.schemas) continue;
     problems.push(arities.length ? wrongArity(o, arities) : unknownFunction(o));
   }
 
   // XPST0051: a type that is neither built in, nor declared here, nor (as far as can be told) in an imported module or schema
-  const declaredTypes = new Set(occurrences.filter(o => o.kind === 'type' && o.declaration).map(o => names.key(o)));
   for (const o of occurrences) {
     if (o.kind !== 'type' || o.declaration || hasUnbound(o) || unjudged(o) || facts.schemas) continue;
     if (facts.annotations.some(a => a.begin <= o.begin && o.end <= a.end)) continue;   // a type annotation: another error in BaseX, and a schema type that it cannot know
     const uri = names.namespace(o);
     if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri))) continue;   // as for functions
-    if (declaredTypes.has(names.key(o)) || (uri !== undefined && isBuiltInType(uri, localName(o.name)))) continue;
+    if (declarations.has(names.key(o)) || (uri !== undefined && isBuiltInType(uri, localName(o.name)))) continue;
     problems.push(unknownType(o));
   }
 
   // XQST0034: two declarations of a function with the same name, whose numbers of parameters overlap
-  const byKey = new Map<string, Occurrence[]>();
-  for (const d of declared) {
-    const key = names.key(d), same = byKey.get(key) ?? [];
-    if (same.some(e => d.required! <= e.arity! && e.required! <= d.arity!)) {
-      problems.push({ begin: d.begin, end: d.end, code: 'XQST0034', message: `Duplicate declaration of function ${d.name}.` });
+  for (const same of declarations.values()) {
+    if (same[0].kind !== 'function') continue;
+    for (let i = 1; i < same.length; i++) {
+      const d = same[i];
+      if (same.slice(0, i).some(e => d.required! <= e.arity! && e.required! <= d.arity!)) {
+        problems.push({ begin: d.begin, end: d.end, code: 'XQST0034', message: `Duplicate declaration of function ${d.name}.` });
+      }
     }
-    same.push(d);
-    byKey.set(key, same);
+  }
+
+  // ... and the same for a function and the constructor function of a type, at the type, as BaseX has it. A record is one of the
+  // functions above; a constructor that is only assumed, or whose parameters are not known, is not judged
+  for (const [key, types] of declarations) {
+    if (types[0].kind !== 'type') continue;
+    const functions = declarations.get(`function ${key.slice('type '.length)}`) ?? [];
+    for (const t of types) {
+      const range = t.unknownArity || t.assumedConstructor ? undefined : constructorRange(t);
+      if (range && functions.some(f => f.required! <= range[1] && range[0] <= f.arity!)) {
+        problems.push({ begin: t.begin, end: t.end, code: 'XQST0034', message: `Duplicate declaration of function ${t.name}.` });
+      }
+    }
   }
 
   // XQST0148: a field of a record without a default value after one that has it (the implied function could not have the parameter)

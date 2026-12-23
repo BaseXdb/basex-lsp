@@ -1,5 +1,6 @@
 import { defaultHighlightStyle, LanguageSupport, syntaxHighlighting, type Language } from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 import { analysisField, analysisLimit, DEFAULT_LIMIT } from './analysis.ts';
 import { completion, completionSource } from './completion.ts';
 import { closers, indentation } from './editing.ts';
@@ -8,6 +9,7 @@ import { highlighting } from './highlight.ts';
 import { hover } from './hover.ts';
 import { createEmbedded } from './embedded.ts';
 import { createLanguage } from './language.ts';
+import { moduleSupport, refreshModules as reload } from './modules.ts';
 import { lint } from './lint.ts';
 import { navigation } from './navigation.ts';
 import { signatureHelp } from './signature.ts';
@@ -17,7 +19,8 @@ export interface XQueryConfig {
   /**
    * The longest document, in characters, that is analyzed. The analysis is made again at every change, and takes time in proportion
    * to the length: about 0.4 s for 975,000 characters. A longer document has no colours, no marks and no completion, and one
-   * information that says so. `Infinity` analyzes every document; the default is 1,000,000.
+   * information that says so. `Infinity` analyzes every document; the default is 1,000,000. It applies to imported modules as well:
+   * a longer one counts as missing.
    */
   maxAnalysisLength?: number;
   /**
@@ -35,6 +38,55 @@ export interface XQueryConfig {
   signatureHelp?: boolean;
   /** Marks the uses of the name at the cursor (or the other tag of an element), and goes to the definition with F12 or Ctrl-click. */
   navigation?: boolean;
+  /**
+   * Gives the modules of `import module`, for what goes beyond the document: go to definition, hover and signature help
+   * for imported functions, and the errors for what the modules do not declare. Without it, the editor sees one document.
+   */
+  modules?: XQueryModules;
+}
+
+/** An import of the document, as the host is asked about it. */
+export interface XQueryModuleRequest {
+  /** The namespace URI of the import. */
+  namespace: string;
+  /** Its location hints (`at "..."`), as written. */
+  hints: string[];
+  /** The base URI that the prolog declares, if it does: it may be relative to the location of the document. */
+  baseUri?: string;
+  /** Without hints: the file of the namespace in a repository of BaseX, without its suffix, with `/` as separator. */
+  repositoryPath: string;
+}
+
+/** A module file. */
+export interface XQueryModule {
+  /** What tells the file apart from all others, such as its full path. */
+  id: string;
+  /** The name that the tooltips show. */
+  name: string;
+  text: string;
+}
+
+/**
+ * The modules that the host of an editor can read. The editor does not say which document asks: the host has to know the
+ * location of the document that the editor shows at the time of the call, which relative hints are resolved against.
+ * When the editor shows a document of another location, the host calls `refreshModules`.
+ */
+export interface XQueryModules {
+  /**
+   * The modules of an import: one for each location hint, in their order, or one if there is no hint; `null` where there
+   * is no module (or none that can be read). It is called often, so the host should cache what is costly to get.
+   */
+  load(request: XQueryModuleRequest): Promise<(XQueryModule | null)[]>;
+  /**
+   * Shows a module and selects a range of it. The offsets are those of an editor that shows the text, where each line
+   * break counts one character; both are 0 for the module as a whole.
+   */
+  open(module: XQueryModule, begin: number, end: number): void;
+}
+
+/** Has the modules of the imports loaded again, as after a module has been saved. */
+export function refreshModules(view: EditorView): void {
+  reload(view);
 }
 
 /** A declaration of the prolog of a document: a function, a variable, a namespace, a module, an option or a type. */
@@ -92,5 +144,6 @@ export function xquery(config: XQueryConfig = {}): LanguageSupport {
   if (config.hover !== false) extensions.push(hover);
   if (config.signatureHelp !== false) extensions.push(signatureHelp);
   if (config.navigation !== false) extensions.push(navigation);
+  if (config.modules) extensions.push(moduleSupport(config.modules));
   return new LanguageSupport(xq, extensions);
 }

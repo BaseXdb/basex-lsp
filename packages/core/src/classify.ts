@@ -98,6 +98,12 @@ interface RecordInfo {
   fields?: { text: string; default: boolean }[]; unknown?: boolean;
 }
 
+/**
+ * What the item type of a `declare type` is made of, as far as its constructor function depends on it: a choice of types,
+ * the name of one, an enumeration, or something else (a map, node, function or record type, `item()`).
+ */
+type Shape = { choice: Shape[] } | { name: Occurrence } | 'enum' | 'other';
+
 interface Entry {
   first: number; last: number; name: boolean;
   args?: number;                                   // an argument list: the number of arguments
@@ -205,6 +211,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   readonly modifiers = new Map<number, Modifiers>();
   /** The declared records, with what the functions that they imply need: see `finishRecords`. */
   private readonly recordList: RecordInfo[] = [];
+  /** The declared types that are not records, with what they are made of: see `finishTypes`. */
+  private readonly shapes: { type: Occurrence; shape: Shape }[] = [];
   /** The names of elements and of attributes that the module writes: in constructors, in steps of paths, and in tests. */
   readonly elementNames = new Set<string>();
   readonly attributeNames = new Set<string>();
@@ -319,7 +327,86 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       const params = this.stack.slice(base).find(k => k.params)?.params;
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
       o.required = params?.required ?? 0;
+      if (record) o.recordType = true;
+      else if (kind === 'type') this.shapes.push({ type: o, shape: this.shapeOf(n + 2, e.last) });   // [name, as, type...]
       if (record) this.constructorFunction(name, tokens[first].begin, tokens[n].end, begin, end, n, base, o);
+    }
+  }
+
+  /** The shape of the item type in the tokens `first..last`. */
+  private shapeOf(first: number, last: number): Shape {
+    const word = this.text(first, first);
+    if (word === '(') {   // in parentheses: one type, or a choice of the types that `|` separates
+      const choice: Shape[] = [];
+      for (let i = first + 1, from = i, depth = 0; i <= last; i++) {
+        const t = this.text(i, i);
+        if (i === last || (t === '|' && depth === 0)) { choice.push(this.shapeOf(from, i - 1)); from = i + 1; }
+        else if (t === '(') depth++;
+        else if (t === ')') depth--;
+      }
+      return choice.length === 1 ? choice[0] : { choice };
+    }
+    if (word === 'enum' && first < last) return 'enum';
+    if (first === last) {   // a name: its use is one of those noted last, before the declaration that it is part of
+      for (let i = this.occurrences.length - 1; i >= 0; i--) {
+        const o = this.occurrences[i];
+        if (o.declaration) continue;
+        if (o.begin === this.tokens[first].begin && o.kind === 'type') return { name: o };
+        if (o.begin < this.tokens[first].begin) break;
+      }
+    }
+    return 'other';
+  }
+
+  /**
+   * Notes the declared types that have no constructor function: there is one for a type that expands to a generalized atomic
+   * type, through aliases as well. As in BaseX, not for `xs:anyAtomicType` or `xs:NOTATION` alone, though for a choice with one
+   * of them. A type that is not declared here (built-in, of a schema, or imported) is taken to be atomic. Call after `finishRecords`.
+   */
+  finishTypes(names: Names): void {
+    type Kind = 'atomic' | 'assumed' | 'abstract' | 'other';
+    const declared = new Map(this.shapes.map(s => [names.key(s.type), s]));
+    for (const r of this.recordList) declared.set(names.key(r.type), { type: r.type, shape: 'other' });
+    const kinds = new Map<Shape, Kind | 'open'>();   // 'open' while the parts are being resolved
+    const aliasOf = (shape: { name: Occurrence }) => declared.get(names.key(shape.name))?.shape;
+    const partsOf = (shape: Shape): Shape[] => typeof shape === 'string' ? [] : 'choice' in shape ? shape.choice : [aliasOf(shape) ?? []].flat();
+    const resolved = (shape: Shape): Kind => {
+      if (typeof shape === 'string') return shape === 'enum' ? 'atomic' : 'other';
+      const kind = kinds.get(shape);
+      return kind === undefined || kind === 'open' ? 'other' : kind;   // open: a type that refers to itself is none
+    };
+    const resolve = (shape: Shape): Kind => {
+      if (typeof shape === 'string') return resolved(shape);
+      if ('choice' in shape) {
+        const parts = shape.choice.map(resolved);
+        return parts.includes('other') ? 'other' : parts.includes('assumed') ? 'assumed' : 'atomic';
+      }
+      const alias = aliasOf(shape);
+      if (alias) return resolved(alias);
+      if (names.namespace(shape.name) !== 'http://www.w3.org/2001/XMLSchema') return 'assumed';   // of a schema, or imported
+      return /(^|[:}])(anyAtomicType|NOTATION)$/.test(shape.name.name) ? 'abstract' : 'atomic';
+    };
+    /** As `resolve`, with a stack of its own: a chain of aliases may be longer than the call stack is deep. */
+    const kindOf = (root: Shape): Kind => {
+      const todo = [root];
+      while (todo.length) {
+        const shape = todo.at(-1)!, kind = typeof shape === 'string' ? 'other' : kinds.get(shape);
+        if (kind !== undefined && kind !== 'open') { todo.pop(); continue; }
+        if (kind === undefined) {   // the parts first
+          kinds.set(shape, 'open');
+          const before = todo.length;
+          for (const part of partsOf(shape)) if (typeof part !== 'string' && !kinds.has(part)) todo.push(part);
+          if (todo.length > before) continue;
+        }
+        kinds.set(shape, resolve(shape));
+        todo.pop();
+      }
+      return resolved(root);
+    };
+    for (const { type, shape } of this.shapes) {
+      const kind = kindOf(shape);
+      if (kind === 'assumed') type.assumedConstructor = true;
+      else if (kind !== 'atomic') type.noConstructor = true;
     }
   }
 
@@ -362,22 +449,31 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   finishRecords(names: Names): void {
     const byKey = new Map<string, RecordInfo>();
     for (const r of this.recordList) byKey.set(names.key(r.type), r);
-    const fieldsOf = (r: RecordInfo, visiting: Set<RecordInfo>): { text: string; default: boolean }[] | undefined => {
-      if (r.fields !== undefined || r.unknown) return r.fields;
-      let inherited: { text: string; default: boolean }[] | undefined = [];
-      if (r.base) {
-        const parent = byKey.get(names.key(r.base));
-        inherited = parent && !visiting.has(parent) ? fieldsOf(parent, new Set(visiting).add(r)) : undefined;
+    // the records that a record extends, up to one that is done, and then down again: a chain may be longer than the call stack is deep
+    const fieldsOf = (record: RecordInfo): { text: string; default: boolean }[] | undefined => {
+      const chain = new Set<RecordInfo>();
+      let r: RecordInfo | undefined = record;
+      while (r && r.fields === undefined && !r.unknown && !chain.has(r)) {
+        chain.add(r);
+        if (!r.base) { r = undefined; break; }
+        r = byKey.get(names.key(r.base));
+        if (!r) break;
       }
-      if (inherited) r.fields = [...inherited, ...r.own].sort((a, b) => Number(a.default) - Number(b.default));   // stable: the order within each group stays
-      else r.unknown = true;
-      return r.fields;
+      const open = [...chain].reverse(), top = open[0];
+      let inherited = !top ? undefined : !top.base ? [] : r?.fields;   // no fields: the base is not declared here, or the records extend each other
+      for (const next of open) {
+        if (inherited) next.fields = inherited = [...inherited, ...next.own].sort((a, b) => Number(a.default) - Number(b.default));   // stable: the order within each group stays
+        else next.unknown = true;
+      }
+      return record.fields;
     };
+    const dropped = new Set<Declaration | Occurrence>(), unknown = new Set<number>();
     for (const r of this.recordList) {
-      const fields = fieldsOf(r, new Set([r]));
+      const fields = fieldsOf(r);
       if (!fields) {
-        this.declarations.splice(this.declarations.indexOf(r.declaration), 1);
-        this.occurrences.splice(this.occurrences.indexOf(r.occurrence), 1);
+        r.type.unknownArity = true;
+        unknown.add(r.declaration.nameBegin);
+        dropped.add(r.declaration).add(r.occurrence);
         continue;
       }
       let detail = '(';
@@ -392,6 +488,15 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       r.occurrence.arity = fields.length;
       r.occurrence.required = fields.filter(f => !f.default).length;
     }
+    if (!dropped.size) return;
+    const keep = <T extends Declaration | Occurrence>(list: T[]) => {   // in place: the lists are shared
+      let n = 0;
+      for (const item of list) if (!dropped.has(item)) list[n++] = item;
+      list.length = n;
+    };
+    keep(this.declarations);
+    keep(this.occurrences);
+    for (const d of this.declarations) if (d.kind === 'type' && unknown.has(d.nameBegin)) d.unknownFields = true;
   }
 
   /** The namespace URI that a string literal token has: its character references are decoded once, and its whitespace is normalized. */

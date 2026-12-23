@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Import, Literal } from '@basex/core';
+import { sites, type Import, type Literal } from '@basex/core';
 import { isProvided, repoModule, repositories } from './repository.ts';
 
 /** A location as a URL: a native Windows path, which would look like a URI scheme, or a URI relative to `base`. */
@@ -31,9 +31,6 @@ export function resolveHint(hint: string, documentUri: string, baseUri?: string)
     return undefined;   // not a file URL, or no such file
   }
 }
-
-/** The places of an import that lead to its module files: its location hints, or its namespace if it has none. */
-export const sites = (imported: Import): Literal[] => imported.hints.length ? imported.hints : [imported.namespace];
 
 /**
  * The URI of the module file that a site of an import designates, if there is such a file. Without location hints,

@@ -14,6 +14,7 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { lintKeymap } from '@codemirror/lint';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { materialLight } from '@fsegurai/codemirror-theme-bundle';
+import { refreshModules, type XQueryModules } from '@basex/codemirror-lang-xquery';
 import { diagnosticsOf, languageOf } from './languages.ts';
 
 /** What the DBA passes to `fromTextArea`. */
@@ -24,6 +25,8 @@ export interface Options {
   readOnly?: boolean;
   /** marks the syntax errors of the language, in the gutter and in the text */
   parseErrors?: boolean;
+  /** gives XQuery the modules that it imports, and opens them (go to definition across modules) */
+  modules?: XQueryModules;
   extraKeys?: { key: string; run: (view: EditorView) => boolean }[];
   /** called after the document has changed */
   onChange?: () => void;
@@ -93,7 +96,7 @@ export function fromTextArea(textarea: HTMLTextAreaElement, opts: Options = {}) 
       bracketMatching(),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       EditorView.lineWrapping,
-      languageComp.of(languageOf(opts.language, opts.parseErrors)),
+      languageComp.of(languageOf(opts.language, opts.parseErrors, opts.modules)),
       diagnosticsComp.of(diagnosticsOf(opts.language, opts.parseErrors)),
       readOnlyComp.of(readOnly ? readOnlyExt : []),
       ...interactive,
@@ -122,6 +125,14 @@ export function fromTextArea(textarea: HTMLTextAreaElement, opts: Options = {}) 
   };
 
   return {
+    /** selects a range and shows it in the middle of the editor, as after going to a definition in another file */
+    select(begin: number, end: number) {
+      const length = view.state.doc.length, anchor = Math.min(Math.max(0, begin), length), head = Math.min(Math.max(0, end), length);
+      view.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) });
+      view.focus();
+    },
+    /** loads the modules of the imports again, as after one of them has been saved */
+    refreshModules: () => refreshModules(view),
     /** underlying EditorView, for callers that need CM6 directly */
     view,
     /** DOM wrapper element (.cm-editor) */
@@ -165,7 +176,7 @@ export function fromTextArea(textarea: HTMLTextAreaElement, opts: Options = {}) 
     setLanguage(name?: string) {
       if (name === currentLanguage) return;
       currentLanguage = name;
-      view.dispatch({ effects: [languageComp.reconfigure(languageOf(name, opts.parseErrors)), diagnosticsComp.reconfigure(diagnosticsOf(name, opts.parseErrors))] });
+      view.dispatch({ effects: [languageComp.reconfigure(languageOf(name, opts.parseErrors, opts.modules)), diagnosticsComp.reconfigure(diagnosticsOf(name, opts.parseErrors))] });
       // parse the visible range synchronously so the new highlighting shows at once; otherwise a parser finishes in idle time and the repaint
       // would wait for the next transaction (e.g. an editor keystroke)
       forceParsing(view, view.viewport.to, 100);

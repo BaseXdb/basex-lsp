@@ -4,10 +4,11 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, incompleteCallAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
+  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
+  definitionTargetAt, declarationAtName, sites,
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
-import { moduleProblems, readModule, resolveSite, sites } from './modules.ts';
+import { moduleProblems, readModule, resolveSite } from './modules.ts';
 import { importedDeclaration, importedProblems } from './imports.ts';
 import { snippetOf } from './snippet.ts';
 import { statSync } from 'node:fs';
@@ -172,31 +173,22 @@ const moduleFile = (doc: TextDocument, imported: Import, site: Literal) => resol
 connection.onDefinition(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
-  const offset = doc.offsetAt(position);
   const analysis = analysisOf(doc);
-  for (const imported of analysis.imports) {   // on a location hint, or on the namespace of an import without: open the module
-    const site = sites(imported).find(s => s.begin <= offset && offset <= s.end);
-    const file = site && moduleFile(doc, imported, site);
-    if (file) return { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } };
+  const target = definitionTargetAt(doc.getText(), analysis, doc.offsetAt(position));
+  if (!target) return null;
+  if (target.kind === 'local') return locationOf(doc, target.occurrence);
+  if (target.kind === 'module') {   // open the module
+    const file = moduleFile(doc, target.imported, sites(target.imported)[target.index]);
+    return file ? { uri: file, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } } : null;
   }
-  const i = occurrenceAt(analysis.occurrences, offset);
-  if (i < 0) {   // a call that is being typed has no use yet
-    const call = incompleteCallAt(doc.getText(), analysis, offset);
-    if (!call) return null;
-    if (call.declaration >= 0) return locationOf(doc, analysis.occurrences[call.declaration]);
-    const imported = importedDeclaration(call.use, analysis, doc.uri, loadModule, repository);
-    return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
-  }
-  const declaration = declarationOf(analysis.occurrences, i);
-  if (declaration >= 0) return locationOf(doc, analysis.occurrences[declaration]);
-  const imported = importedDeclaration(analysis.occurrences[i], analysis, doc.uri, loadModule, repository);   // not declared here
+  const imported = importedDeclaration(target.use, analysis, doc.uri, loadModule, repository);   // not declared here
   return imported ? locationOf(imported.module.doc, imported.occurrence) : null;
 });
 
 /** The declaration of a function in another module, with the name of the module and the line, for hover and signature help. */
 const importedDeclarationOf = (doc: TextDocument, analysis: Analysis) => (use: Occurrence) => {
   const imported = importedDeclaration(use, analysis, doc.uri, loadModule, repository);
-  const declaration = imported && imported.module.analysis.declarations.find(d => d.nameBegin === imported.occurrence.begin && d.kind === 'function');
+  const declaration = imported && declarationAtName(imported.module.analysis, imported.occurrence);
   if (!imported || !declaration) return undefined;
   return {
     declaration,

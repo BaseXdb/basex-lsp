@@ -212,7 +212,7 @@ test('the definition of a function of the document: its line, and a link that se
   assert.equal(definition.line, 1);
   definition.select();
   assert.deepEqual(dispatched, [{ selection: { anchor: begin, head: end }, scrollIntoView: true }]);
-  assert.equal(definitionIn(view, { module: 'lib.xqm', line: 3 }), undefined);   // another module: not here
+  assert.equal(definitionIn(view, { module: 'lib.xqm', line: 3, nameBegin: 0, nameEnd: 1 }), undefined);   // another module: not here
   assert.equal(definitionIn(view, undefined), undefined);   // a built-in function has its documentation
 });
 

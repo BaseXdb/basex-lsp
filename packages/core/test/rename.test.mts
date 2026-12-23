@@ -134,3 +134,18 @@ test('a record: the new name must not give its constructor function the arity of
   assert.ok(error('declare record local:b(x, y); declare function local:|a($x, $y) { 1 }; 1', 'b'));
   assert.ok(!error('declare record local:b(x, y); declare function local:|a($x) { 1 }; 1', 'b'));
 });
+
+test('a type without a constructor function takes no arity from a function of its name', () => {
+  const type = 'declare type local:t as map(*); ';
+  assert.equal(rename(type + 'declare function local:|f($a := 1) { $a }; local:f()', 't'), type + 'declare function local:t($a := 1) { $a }; local:t()');
+  assert.equal(rename('declare type local:|u as map(*); declare function local:t($a := 1) { $a }; local:t()', 't'),
+    'declare type local:t as map(*); declare function local:t($a := 1) { $a }; local:t()');
+  // nor its calls: a call of the name is not one of a constructor function
+  assert.equal(rename('declare type local:|t as map(*); local:t(a := 1)', 'u'), 'declare type local:u as map(*); local:t(a := 1)');
+});
+
+test('a record with inherited fields that are not known may collide with a function of any arity', () => {
+  const record = 'declare namespace b = "base"; declare record local:r extends b:p(); declare function local:f($a, $b) { 0 }; 1';
+  assert.match(rename(record.replace('local:r', 'local:|r'), 'f')!, /^error: A function with this name is declared already/);
+  assert.match(rename(record.replace('local:f', 'local:|f'), 'r')!, /^error: A type with this name is declared already/);
+});

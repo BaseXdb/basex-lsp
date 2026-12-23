@@ -10,7 +10,7 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 - **Error marks** for syntax errors, with the message and the position of the parser, and where there is none for the static errors that BaseX
   would report: an undeclared variable (`XPST0008`), an unknown function or one with another number of arguments (`XPST0017`), an unknown type (`XPST0051`), a prefix that is
   not declared (`XPST0081`), a function declared twice (`XQST0034`), a field of a record without a default value after one that has it (`XQST0148`). Names of
-  imported modules are not judged, as no other file is read. Warnings are shown for the context value in the body of a function, which fails if the function is evaluated without one, and, as hints, for unused variables, functions, types and namespace prefixes (not those that other modules may use).
+  imported modules are judged only if the host [gives the modules](#imported-modules). Warnings are shown for the context value in the body of a function, which fails if the function is evaluated without one, and, as hints, for unused variables, functions, types and namespace prefixes (not those that other modules may use).
 - **Folding** of multi-line expressions, constructors and comments.
 - **Completion** of variables in scope (after `$`), functions declared in the document, the built-in functions of BaseX
   (unprefixed for `fn`, prefixed for its modules, and the functions of a namespace after its prefix) and keywords, and after `/`, `@` and `<` and in a start tag the names of elements and attributes that the document writes, only what the parser accepts at the cursor where it can tell (no variables or functions where no `$` or name may start). The names of elements and attributes are shown at once after `/`, `@` and `<` and in a start tag; the others only once something is typed, or on request. A function is
@@ -18,7 +18,7 @@ BaseX. BaseX itself defines the language, and the grammar follows it: where the 
 - **Hover** on a function call shows its signature, with a link to the BaseX documentation for built-in functions. For a function that is
   declared in the document, it shows the line of its definition as a link that selects the declaration.
 - **Signature help** while the arguments of a call are written, with the current parameter marked. It works in incomplete code.
-- **Navigation**: the uses of the name at the cursor are marked (on the name of a tag, the name in the other tag of the element), and F12 or Ctrl-click goes to the declaration in the document.
+- **Navigation**: the uses of the name at the cursor are marked (on the name of a tag, the name in the other tag of the element), and F12 or Ctrl-click goes to the declaration, in the document or in an [imported module](#imported-modules).
 - **Editing**: typing `(:`, `<!--`, `(#`, `<?`, `` ``[ `` or `<![CDATA[` adds the closer; a new line is indented like the one before.
 
 ## Use
@@ -43,6 +43,26 @@ Each feature can be switched off:
 ```js
 xquery({ lint: false, completion: true, hover: true, signatureHelp: true, navigation: true, defaultStyle: false })
 ```
+
+### Imported modules
+
+The editor reads no files. A host that can gives them with the option `modules`:
+
+```js
+xquery({ modules: {
+  // the modules of an import: one for each location hint, or one if there is none; null where there is none
+  load: async ({ namespace, hints, baseUri, repositoryPath }) => [{ id: '/path/lib.xqm', name: 'lib.xqm', text }],
+  // show a module and select the range; the offsets count each line break as one character
+  open: (module, begin, end) => {},
+} })
+```
+
+With it, F12 and Ctrl-click go to declarations in imported modules (and on a location hint to the module), hover and
+signature help show imported functions, and what the modules do not declare is marked, unless a module is missing or
+has syntax errors. A module that is longer than `maxAnalysisLength` counts as missing. `load` is not told which document asks: relative hints refer to the location of the document that the
+editor shows when it is called. It is called often, so it should cache what is costly to get; `refreshModules(view)`
+has the modules loaded again. Call it after a module has been saved, and when the editor shows a document of another
+location: its relative hints lead elsewhere, even if its imports read the same.
 
 `xqueryLanguage` is the `Language` object, for extensions that ask for one.
 `xqueryOutline(state)` returns the declarations of the prolog (functions, variables, namespaces, ...) with the extent of their names, for an
@@ -90,8 +110,8 @@ of them, have the class `cm-xq-occurrence`.
 
 - The document is analyzed completely after each change (about 5 ms for a page of code). Very large documents are
   better handled in a worker, which this package does not do.
-- Functions, variables and modules that are declared in other files are not known: the editor sees one document.
-  Completion, hover and go to definition cover the document and the built-in functions only.
+- Without the option `modules` (see below), what is declared in other files is not known: the editor sees one document.
+  Completion covers the document and the built-in functions only, with or without it.
 - After a syntax error, the rest of the text is analyzed again from the error on, and the first error is reported with the
   ones that follow a few lines later; strings that follow an error may not be recognized as such by the completion.
 

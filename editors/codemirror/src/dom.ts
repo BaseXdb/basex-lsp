@@ -4,7 +4,7 @@
  * when it can be followed (`select`). Line breaks in the signature stay, and it is styled inline, so that the package
  * needs no stylesheet.
  */
-export function signatureDom(signature: string, documentation?: string, active?: [number, number], definition?: { line: number; select?: () => void }): HTMLElement {
+export function signatureDom(signature: string, documentation?: string, active?: [number, number], definition?: { line: number; module?: string; select?: () => void }): HTMLElement {
   const dom = document.createElement('div');
   dom.className = 'cm-xquery-signature';
   dom.style.padding = '2px 6px';
@@ -35,8 +35,8 @@ export function signatureDom(signature: string, documentation?: string, active?:
       link.style.cursor = 'pointer';
       link.addEventListener('mousedown', event => event.preventDefault());   // the editor keeps its focus and selection until the click
       link.addEventListener('click', event => { event.preventDefault(); definition.select!(); });
-      note.append(link, ` (line ${definition.line})`);
-    } else note.textContent = `Definition: line ${definition.line}`;
+      note.append(link, definition.module ? ` (${definition.module}, line ${definition.line})` : ` (line ${definition.line})`);
+    } else note.textContent = definition.module ? `Definition: ${definition.module}, line ${definition.line}` : `Definition: line ${definition.line}`;
     dom.append(note);
   }
   return dom;

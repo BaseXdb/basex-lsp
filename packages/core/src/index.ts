@@ -19,7 +19,10 @@ export { matchingTagsAt } from './tags.ts';
 export { uriToPath } from './uri.ts';
 export type { Completion, Completions } from './completion.ts';
 
-export { hoverAt, signatureHelpAt } from './help.ts';
+export { definitionTargetAt, importedOccurrence, importedProblems, sites } from './imports.ts';
+export type { DefinitionTarget, ImportedOccurrence, ModulesOf } from './imports.ts';
+
+export { declarationAtName, hoverAt, signatureHelpAt } from './help.ts';
 export type { Definition, Hover, Imported, SignatureHelp } from './help.ts';
 
 export { declaredArities, undeclaredVariable, unknownFunction, unknownType, wrongArity } from './problems.ts';

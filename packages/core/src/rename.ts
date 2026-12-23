@@ -1,4 +1,4 @@
-import { declarationOf, localName, occurrenceAt } from './navigate.ts';
+import { constructorRange, declarationOf, localName, occurrenceAt } from './navigate.ts';
 import type { Analysis, Occurrence } from './model.ts';
 
 /** An extent of the text. */
@@ -24,7 +24,7 @@ function declarationAt(analysis: Analysis, offset: number): number {
   const found = declarationOf(occurrences, i), o = occurrences[i];
   if (found >= 0 && occurrences[found].record) return occurrences.findIndex(d => d.declaration && d.kind === 'type' && d.begin === occurrences[found].begin);   // the record
   if (found >= 0 || o.kind !== 'function') return found;
-  return occurrences.findIndex(d => d.declaration && d.kind === 'type' && `function ${names.key(d).slice('type '.length)}` === names.key(o));
+  return occurrences.findIndex(d => d.declaration && d.kind === 'type' && !d.noConstructor && `function ${names.key(d).slice('type '.length)}` === names.key(o));
 }
 
 /** The local name at an offset and its extent, if it can be renamed: a variable, function or type that the module declares. */
@@ -43,21 +43,25 @@ function conflict(analysis: Analysis, declaration: number, name: string): string
   const { occurrences, names } = analysis, target = occurrences[declaration];
   const renamed = { ...target, name: target.name.slice(0, target.name.length - localName(target.name).length) + name };
   const key = names.key(renamed), others = occurrences.filter((o, i) => i !== declaration && o.declaration);
-  /** The numbers of arguments of the constructor function of a type: those of the implied function of a record, otherwise none or one. */
-  const constructorArity = (type: Occurrence): [number, number] => {
+  /** The numbers of arguments of the constructor function of a type, if it has one; for a record with known fields, those of its function. */
+  const constructorArity = (type: Occurrence): [number, number] | undefined => {
     const record = occurrences.find(c => c.record && c.begin === type.begin);
-    return record ? [record.required!, record.arity!] : [0, 1];
+    return record ? [record.required!, record.arity!] : constructorRange(type);
+  };
+  /** Whether a type has a constructor function that takes one of these numbers of arguments. */
+  const constructs = (type: Occurrence, required: number, arity: number) => {
+    const range = constructorArity(type);
+    return !!range && range[0] <= arity && required <= range[1];
   };
   const overlap = (o: Occurrence) => o.required! <= target.arity! && target.required! <= o.arity!;
   if (target.kind === 'function') {
     if (others.some(o => o.kind === 'function' && names.key(o) === key && overlap(o))) return 'A function with this name is declared already.';
     // the constructor function of a type is a function of its name as well
-    if (others.some(o => o.kind === 'type' && `function ${names.key(o).slice('type '.length)}` === key && constructorArity(o)[0] <= target.arity! && target.required! <= constructorArity(o)[1])) return 'A type with this name is declared already: it has a constructor function of it.';
+    if (others.some(o => o.kind === 'type' && `function ${names.key(o).slice('type '.length)}` === key && constructs(o, target.required!, target.arity!))) return 'A type with this name is declared already: it has a constructor function of it.';
   } else if (target.kind === 'type') {
     if (others.some(o => o.kind === 'type' && names.key(o) === key)) return 'A type with this name is declared already.';
     const constructor = `function ${key.slice('type '.length)}`;
-    const [low, high] = constructorArity(target);
-    if (others.some(o => o.kind === 'function' && names.key(o) === constructor && o.required! <= high && low <= o.arity!)) return 'A function with this name is declared already: it would be the constructor function of the type.';
+    if (others.some(o => o.kind === 'function' && names.key(o) === constructor && constructs(target, o.required!, o.arity!))) return 'A function with this name is declared already: it would be the constructor function of the type.';
   } else {
     const same = others.filter(o => o.kind === 'variable' && names.key(o) === key);
     if (same.some(o => o.scopeBegin === 0 && target.scopeBegin === 0)) return 'A variable with this name is declared already.';
@@ -67,9 +71,11 @@ function conflict(analysis: Analysis, declaration: number, name: string): string
     if (occurrences.some(o => o.kind === 'variable' && !o.declaration && names.key(o) === key && within(target, o.begin) && (o.target < 0 || occurrences[o.target].scopeBegin < target.scopeBegin))) return 'The new name is used in the scope of the variable: it would be captured.';
     if (same.some(d => d.scopeBegin > target.scopeBegin && uses.some(u => within(d, u.begin)))) return 'Another variable with this name is in scope of a use: it would capture it.';
   }
-  if (target.kind !== 'variable') {   // a call or reference that is not renamed, and that the renamed function (or constructor function) would now answer
+  // a call or reference that is not renamed, and that the renamed function (or constructor function) would now answer
+  const range = target.kind === 'function' ? [target.required!, target.arity!] : target.kind === 'type' ? constructorArity(target) : undefined;
+  if (range) {
     const constructor = target.kind === 'type' && `function ${names.key(target).slice('type '.length)}`;
-    const [low, high] = target.kind === 'function' ? [target.required!, target.arity!] : constructorArity(target);
+    const [low, high] = range;
     const wanted = target.kind === 'function' ? key : `function ${key.slice('type '.length)}`;
     const taken = occurrences.some(o => o.kind === 'function' && !o.declaration && names.key(o) === wanted && (o.keywords || (o.arity! >= low && o.arity! <= high))
       && !(target.kind === 'function' ? o.target === declaration : o.target < 0 && names.key(o) === constructor));
@@ -96,7 +102,7 @@ export function renameAt(analysis: Analysis, offset: number, name: string): Rena
   // an element declares the namespace of a name with this local name with a computed value: it may be a use that cannot be told
   // (for a type, a call of the constructor function may be one: its name is that of the type)
   if (occurrences.some(o => !o.declaration && (o.kind === target.kind || (target.kind === 'type' && o.kind === 'function')) && names.unknown(o) && localName(o.name) === localName(target.name))) return { error: 'A name in an element that declares a namespace with a computed value may be a use of it: not every use is known.' };
-  const constructor = target.kind === 'type' ? `function ${names.key(target).slice('type '.length)}` : undefined;
+  const constructor = target.kind === 'type' && !target.noConstructor ? `function ${names.key(target).slice('type '.length)}` : undefined;
   const constructors = new Set(occurrences.flatMap((c, i) => c.record && c.begin === target.begin ? [i] : []));   // of a record: its calls are uses as well
   const edits = occurrences.flatMap((o, i) =>
     i === declaration || o.target === declaration || constructors.has(o.target) || (constructor && o.kind === 'function' && !o.declaration && o.target < 0 && names.key(o) === constructor) ? [localExtent(o)] : []);

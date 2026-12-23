@@ -72,6 +72,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `types.ts` | the names of the built-in types, for `XPST0051` |
 | `problems.ts` | the static errors that BaseX would raise (`XPST0008`, `XPST0017`, `XPST0051`, `XPST0081`, `XQST0034`, `XQST0148`), found from the analysis and the facts of the classifier |
 | `warnings.ts` | the warnings for what is valid but may fail or is probably not meant: the context value in a function body, unused declarations (a list of checks: add one there), found from the text and the facts of the classifier |
+| `imports.ts` | what the modules of the imports tell: the declaration of a name, the problems of imported names, and where "go to definition" leads; the host gives the modules |
 | `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
 | `uri.ts` | the path that BaseX makes of a namespace URI (`uriToPath`): the module file in a repository, and the name of a Java class; `uri2path.json` in its tests is produced by `U2P.java` from the BaseX algorithm |
 | `java.ts` | whether BaseX could take a namespace for a Java class (`mayBeJavaClass`), from that path |
@@ -87,7 +88,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | --- | --- |
 | `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses (a document longer than `basex.maxAnalysisLength` gets an empty analysis and one information; such a module is not read for the names of imports; when that setting changes, a client that supports it is asked to fetch the semantic tokens again) |
 | `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
-| `imports.ts` | finds the declaration of a name in the modules of its imports, and the problems that only these modules can tell (`importedProblems`) |
+| `imports.ts` | gives the lookup of the core (`imports.ts` there) the modules of the files of an import |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `repository.ts` | the repositories of BaseX, the file of a namespace in them (by `uriToPath` of the core), and the modules BaseX provides |
 
@@ -238,6 +239,7 @@ once per change and all features share (up to `maxAnalysisLength` characters, 1,
 | `lint.ts`, `fold.ts` | error marks, folding |
 | `completion.ts`, `hover.ts`, `signature.ts`, `dom.ts` | the features of `help.ts` and `completionsAt` of the core, and the DOM of their tooltips |
 | `navigation.ts` | marks the uses of the name at the cursor, F12 and Ctrl-click |
+| `modules.ts` | the imported modules that the host gives (option `modules`): loading, and going to them |
 | `editing.ts` | closers for `(:`, `<!--` and the like, and indentation (adapted from codemirror-lang-xquery) |
 
 The build bundles it with esbuild into `dist/index.js` (ES module) and `dist/index.cjs`. The core is inlined, as it is not

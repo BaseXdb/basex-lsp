@@ -1,13 +1,24 @@
 import type { Analysis, Declaration, Occurrence } from './model.ts';
-import { chooseFunction, declarationOf, occurrenceAt } from './navigate.ts';
+import { callsConstructor, chooseFunction, constructorType, declarationOf, occurrenceAt, typeKeyOf } from './navigate.ts';
 import { builtinFor, declaredSignature, documentationOf, hasFnFunction, signatureOf } from './functions.ts';
 import { callsAt, maskedOf } from './calls.ts';
 
-/** Where a function is declared: in the analyzed document, by the extent of its name, or in another module, by its name and line. */
-export type Definition = { begin: number; end: number } | { module: string; line: number };
+/**
+ * Where a function is declared: in the analyzed document, by the extent of its name, or in another module, by the name of
+ * the module and the line. For a host that opens the module, `id` tells which one it is (names are not enough), and
+ * `nameBegin` and `nameEnd` are the extent of the name in it.
+ */
+export type Definition = { begin: number; end: number } | {
+  module: string; line: number; id?: string; nameBegin: number; nameEnd: number;
+  use?: Occurrence;   // the call, by which the declaration can be looked up again in the module as it is then
+};
 
 /** Finds the declaration of a function that is not declared in the analyzed module, e.g. in a module that it imports. */
-export type Imported = (use: Occurrence) => { declaration: Declaration; module: string; line: number } | undefined;
+export type Imported = (use: Occurrence) => { declaration: Declaration; module: string; line: number; id?: string } | undefined;
+
+/** The definition of a declaration of another module. */
+const there = ({ declaration: { nameBegin, nameEnd }, module, line, id }: NonNullable<ReturnType<Imported>>, use: Occurrence): Definition =>
+  ({ module, line, nameBegin, nameEnd, use, ...(id === undefined ? {} : { id }) });
 
 /**
  * What the hover over a function call shows: its signature, and where it is defined (a declared function), or the URL
@@ -15,8 +26,14 @@ export type Imported = (use: Occurrence) => { declaration: Declaration; module: 
  */
 export interface Hover { begin: number; end: number; signature: string; documentation?: string; definition?: Definition }
 
-/** The declaration in a module that is declared at a name occurrence. */
-const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin && d.kind === o.kind);
+/** The declaration in a module that is declared at a name occurrence: that of its kind, as a record declares two at its name. */
+export const declarationAtName = (analysis: Analysis, o: Occurrence) => analysis.declarations.find(d => d.nameBegin === o.begin && d.kind === o.kind);
+
+/** The declaration of the type of the document whose constructor function a call may be. */
+function constructing(analysis: Analysis, use: Occurrence): Declaration | undefined {
+  const type = constructorType(analysis.occurrences, analysis.names, use);
+  return type && declarationAtName(analysis, type);
+}
 
 /** The definition of a declaration of the analyzed document. */
 const here = (d: Declaration): Definition => ({ begin: d.nameBegin, end: d.nameEnd });
@@ -33,8 +50,10 @@ export function hoverAt(analysis: Analysis, offset: number, imported?: Imported)
     const d = declarationAtName(analysis, occurrences[declaration]);
     return d && hover(declaredSignature(d).label, undefined, here(d));
   }
+  const type = constructing(analysis, use);
+  if (type) return hover(declaredSignature(type).label, undefined, here(type));
   const found = imported?.(use);
-  if (found) return hover(declaredSignature(found.declaration).label, undefined, { module: found.module, line: found.line });
+  if (found) return hover(declaredSignature(found.declaration).label, undefined, there(found, use));
   const builtin = builtinFor(use, analysis.names);
   return builtin && hover(signatureOf(builtin).label, documentationOf(builtin));
 }
@@ -63,7 +82,7 @@ export function incompleteCallAt(text: string, analysis: Analysis, offset: numbe
   const call = callsAt(text, maskedOf(analysis), text.length).find(c => c.begin === begin);   // the calls that are still open at the end of the text
   if (!call) return undefined;
   const { occurrences, names } = analysis;
-  const use: Occurrence = { kind: 'function', name: text.slice(begin, end), begin, end, declaration: false, target: -1, arity: call.arguments, scopeBegin: 0, scopeEnd: Infinity };
+  const use: Occurrence = { incomplete: true, kind: 'function', name: text.slice(begin, end), begin, end, declaration: false, target: -1, arity: call.arguments, scopeBegin: 0, scopeEnd: Infinity };
   const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
   const fits = declared !== undefined && use.arity! >= declared.required! && use.arity! <= declared.arity!;
   const builtin = declared && names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits;   // a declared function that does not fit goes to `fn` instead
@@ -80,20 +99,23 @@ export function signatureHelpAt(text: string, analysis: Analysis, offset: number
   const masked = maskedOf(analysis);
   for (const call of callsAt(text, masked, offset)) {   // innermost first
     // a call that the parser completed has its full number of arguments, the scan counts those up to the offset
-    const arguments_ = occurrences.find(o => !o.declaration && o.kind === 'function' && o.begin === call.begin)?.arity ?? call.arguments;
-    const use: Occurrence = { kind: 'function', name: call.name, begin: call.begin, end: call.begin + call.name.length, declaration: false, target: -1, arity: arguments_, scopeBegin: 0, scopeEnd: Infinity };
+    const complete = occurrences.find(o => !o.declaration && o.kind === 'function' && o.begin === call.begin)?.arity;
+    const arguments_ = complete ?? call.arguments;
+    const use: Occurrence = { incomplete: complete === undefined, kind: 'function', name: call.name, begin: call.begin, end: call.begin + call.name.length, declaration: false, target: -1, arity: arguments_, scopeBegin: 0, scopeEnd: Infinity };
     const fits = (d: Occurrence) => arguments_ >= d.required! && arguments_ <= d.arity!;
     const declared = chooseFunction(use, occurrences.filter(o => o.declaration && o.kind === 'function' && names.key(o) === names.key(use)));
     // a declared function does not fit an unprefixed call that goes to `fn` instead (see `resolve`)
-    const local = declared && !(names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits(declared)) ? declarationAtName(analysis, declared) : undefined;
-    const imported = declared ? undefined : options.imported?.(use);
-    if (local) {
-      const { label, parameters } = declaredSignature(local, wrap);
-      return { label, parameters, active: call.active, definition: here(local) };
+    const constructs = declared && callsConstructor(use, declared, occurrences.filter(o => o.declaration && o.kind === 'type' && names.key(o) === typeKeyOf(names.key(use))));
+    const local = declared && !constructs && !(names.fallsBackToFn(use) && hasFnFunction(use.name) && !fits(declared)) ? declarationAtName(analysis, declared) : undefined;
+    const own = local ?? (constructs || !declared ? constructing(analysis, use) : undefined);
+    const imported = declared || own ? undefined : options.imported?.(use);
+    if (own) {
+      const { label, parameters } = declaredSignature(own, wrap);
+      return { label, parameters, active: call.active, definition: here(own) };
     }
     if (imported) {
       const { label, parameters } = declaredSignature(imported.declaration, wrap);
-      return { label, parameters, active: call.active, definition: { module: imported.module, line: imported.line } };
+      return { label, parameters, active: call.active, definition: there(imported, use) };
     }
     const builtin = builtinFor(use, names);
     if (!builtin) continue;

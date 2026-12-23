@@ -1,7 +1,8 @@
 import { Prec } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { declarationOf, incompleteCallAt, matchingTagsAt, occurrenceAt, referencesOf } from '@basex/core';
+import { declarationOf, definitionTargetAt, matchingTagsAt, occurrenceAt, referencesOf } from '@basex/core';
 import { analysisField, analysisOf } from './analysis.ts';
+import { followImport } from './modules.ts';
 
 /** The ranges of the declaration of the name at an offset, and of all its uses, in text order. */
 export function occurrencesAt(view: EditorView, pos: number): [number, number][] {
@@ -31,14 +32,28 @@ export function reveal(view: EditorView, begin: number, end: number): void {
   view.focus();
 }
 
-/** Selects the declaration of the name at a position (by default the cursor), if the name is declared in the document. */
+/**
+ * Selects the declaration of the name at a position (by default the cursor), or, if it is not declared in the document and
+ * the host gives modules, has the imported module opened; so is the module of an import, on its location hint.
+ */
 export function goToDefinition(view: EditorView, pos = view.state.selection.main.head): boolean {
-  const { occurrences: all } = analysisOf(view.state);
-  const at = occurrenceAt(all, pos);
-  const declaration = at < 0 ? (incompleteCallAt(view.state.doc.toString(), analysisOf(view.state), pos)?.declaration ?? -1) : declarationOf(all, at);   // a call that is being typed has no use yet
-  if (declaration < 0) return false;
-  reveal(view, all[declaration].begin, all[declaration].end);
+  const target = definitionTargetAt(view.state.doc.toString(), analysisOf(view.state), pos);
+  if (!target) return false;
+  if (target.kind !== 'local') return followImport(view, target);
+  reveal(view, target.occurrence.begin, target.occurrence.end);
   return true;
+}
+
+/**
+ * Goes to the definition of a name that was clicked. The cursor is put on that name first, so that it is there when the
+ * user comes back from another module.
+ */
+export function clickDefinition(view: EditorView, pos: number): boolean {
+  const { selection } = view.state;
+  view.dispatch({ selection: { anchor: pos } });
+  if (goToDefinition(view, pos)) return true;
+  view.dispatch({ selection });
+  return false;
 }
 
 /** Occurrences are marked, and F12 or Ctrl-click (Cmd-click) goes to the definition. */
@@ -48,7 +63,7 @@ export const navigation = [
   EditorView.domEventHandlers({
     mousedown(event, view) {
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if ((event.ctrlKey || event.metaKey) && pos !== null && goToDefinition(view, pos)) { event.preventDefault(); return true; }
+      if ((event.ctrlKey || event.metaKey) && pos !== null && clickDefinition(view, pos)) { event.preventDefault(); return true; }
       return false;
     },
   }),

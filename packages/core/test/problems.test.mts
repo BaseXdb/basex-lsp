@@ -58,7 +58,7 @@ test('XPST0017: functions that exist are accepted, as are those that cannot be j
     'declare function local:f($a, $b) { 1 }; local:f(b := 1, a := 2)', 'declare function local:f($a, $b) { 1 }; local:f(?, 1)',
     'import module namespace m = "urn:m" at "m.xqm"; m:f(1)', 'declare namespace j = "java:java.lang.Math"; j:abs(1)',
     'declare namespace m = "java.lang.Math"; m:abs(1)', 'Q{java:java.lang.Math}abs(1)', 'declare namespace p = "de/bottlecaps/Parser"; p:parse(1)',
-    'declare default function namespace "urn:d"; declare function f() { 1 }; f()', 'declare type local:t as record(a as xs:string); local:t(a := "x")',
+    'declare default function namespace "urn:d"; declare function f() { 1 }; f()', 'declare record local:t(a as xs:string); local:t(a := "x")',
     'import schema namespace s = "urn:s"; s:thing("x")', 'crypto:hmac("a", "b", "sha1")',
   ]) assert.deepEqual(problems(text), [], text);
 });
@@ -221,3 +221,17 @@ test('XQST0090: character references must name characters of XML 1.1, in strings
   assert.equal(invalid("<a b='&#0;'/>").length, 1);
   assert.deepEqual(invalid("'&#12;&#x1;&#x7F;', <a b='&#xC;'>&#12;</a>"), []);
 })
+
+test('XQST0034: a function and the constructor function of a type of its name', () => {
+  const duplicate = ['XQST0034 Duplicate declaration of function local:t. [local:t]'];
+  for (const functions of ['declare function local:t($a) { 1 };', 'declare function local:t() { 1 };', 'declare function local:t($a, $b := 1) { 1 };']) {
+    assert.deepEqual(problems(`declare type local:t as xs:string; ${functions} 1`), duplicate, functions);
+    assert.deepEqual(problems(`${functions} declare type local:t as (xs:string | xs:integer); 1`), duplicate, functions);
+  }
+  // no constructor, no overlap, or one that is only assumed
+  for (const text of [
+    'declare type local:t as map(*); declare function local:t($a) { 1 }; 1',
+    'declare type local:t as xs:string; declare function local:t($a, $b) { 1 }; 1',
+    'import module namespace m = "m" at "m.xqm"; declare type local:t as m:u; declare function local:t($a) { 1 }; 1',
+  ]) assert.deepEqual(problems(text), [], text);
+});

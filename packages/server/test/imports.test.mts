@@ -109,3 +109,7 @@ test('imported names are not judged where the modules cannot be read, or are not
 test('a syntax error in the document: nothing else is reported', () => {
   assert.deepEqual(importProblems(head + 'x:missing( +'), []);
 });
+
+test('a namespace with a location hint that leads to no file is not judged, as in the editor', () => {
+  assert.deepEqual(importProblems('import module namespace x = "urn:m" at "lib/m.xqm", "missing.xqm"; x:unknown()'), []);
+});

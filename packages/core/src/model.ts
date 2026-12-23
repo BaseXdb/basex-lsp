@@ -43,6 +43,8 @@ export interface Declaration {
   parameters?: [number, number][];   // functions: the extent of each parameter in `detail`
   begin: number; end: number; nameBegin: number; nameEnd: number;
   implicit?: boolean;   // the constructor function of a record declaration: there is no declaration of its own in the text
+  private?: boolean;   // annotated with %private: other modules do not see it
+  unknownFields?: boolean;   // types: a record whose inherited fields, and so the parameters of its constructor, are not known here
 }
 
 /** A use or declaration of a variable, function or type, as the name's extent; `target` is the index of its declaration. */
@@ -52,7 +54,12 @@ export interface Occurrence {
   arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
   keywords?: boolean;   // a call with keyword arguments: its arity does not say which parameters are supplied
   reference?: boolean;   // a function reference `f#2`, not a call
+  incomplete?: boolean;   // a call that is being typed: its arguments are not all there yet
   record?: boolean;   // the declaration of the constructor function of a record: it has the namespace of a type name
+  recordType?: boolean;   // the declaration of the type of a record declaration
+  unknownArity?: boolean;   // ... whose constructor function is left out, as the fields that it inherits are not known here
+  noConstructor?: boolean;   // a `declare type` of a record, map, node or other type for which BaseX has no constructor function
+  assumedConstructor?: boolean;   // a `declare type` that depends on a type which is not declared here: it may have none
   scopeBegin: number; scopeEnd: number;   // variables: where a declaration is visible
 }
 

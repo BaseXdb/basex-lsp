@@ -1,7 +1,7 @@
 import { XQuery } from './parser/XQuery.ts';
 import { Classifier } from './classify.ts';
 import { explain, extentOf } from './errors.ts';
-import { namesOf, resolve } from './navigate.ts';
+import { isPrivate, namesOf, resolve } from './navigate.ts';
 import { hasFnFunction } from './functions.ts';
 import { findProblems } from './problems.ts';
 import { findWarnings } from './warnings.ts';
@@ -238,6 +238,11 @@ export function analyze(text: string): Analysis {
   occurrences.sort((a, b) => a.begin - b.begin);
   const names = namesOf(declarations, classifier.defaults, classifier.bindings);
   classifier.finishRecords(names);
+  classifier.finishTypes(names);
+  for (const d of declarations) {
+    const at = { begin: d.nameBegin, end: d.nameEnd };
+    if (classifier.modifiers.get(d.nameBegin)?.annotations.some(annotation => isPrivate(annotation, names, at))) d.private = true;
+  }
   resolve(occurrences, names, hasFnFunction);
   return { tokens: out, spans, open: open === undefined ? undefined : Math.min(open, spans.find(s => s.type === 'comment' && s.end === text.length && s.begin <= open)?.begin ?? open), errors, declarations, folds: foldingRanges(text, lineStarts, nodes), text: classifier.content, problems: errors.length ? [] : findProblems({ declarations, occurrences, names, imports: classifier.imports }, classifier), warnings: errors.length ? [] : findWarnings(text, { declarations, occurrences, names }, classifier), tags: classifier.tags, nodeNames: { elements: [...classifier.elementNames].sort(), attributes: [...classifier.attributeNames].sort() }, occurrences, imports: classifier.imports, baseUri: classifier.baseUri, names };
 }

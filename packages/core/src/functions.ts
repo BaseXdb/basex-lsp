@@ -56,8 +56,11 @@ export function layout(name: string, params: string[], result: string, wrap = tr
 /** The signature of a built-in function. */
 export const signatureOf = (b: Builtin, wrap = true): Layout => layout(b.name, parametersText(b), ` as ${b.returns}`, wrap);
 
-/** The signature of a declared function: its name as written, and its parameters and result type. */
+/** The signature of a declared function: its name as written, and its parameters and result type; for a type, that of its constructor function. */
 export function declaredSignature(d: Declaration, wrap = true): Layout {
+  if (d.kind === 'type') {
+    return d.unknownFields ? layout(d.name, ['…'], ` as ${d.name}`, wrap) : layout(d.name, ['$value as xs:anyAtomicType? := .'], ` as ${d.name}?`, wrap);
+  }
   const detail = d.detail ?? '', parameters = d.parameters ?? [];
   const close = parameters.length ? detail.indexOf(')', parameters[parameters.length - 1][1]) : detail.indexOf(')');
   return layout(d.name, parameters.map(([b, e]) => detail.slice(b, e)), close < 0 ? '' : detail.slice(close + 1), wrap);

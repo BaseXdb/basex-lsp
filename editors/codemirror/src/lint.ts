@@ -1,10 +1,12 @@
 import { linter, type Diagnostic } from '@codemirror/lint';
 import type { EditorState } from '@codemirror/state';
+import { importedProblems } from '@basex/core';
 import { analysisField, analysisLimit, analysisOf, tooLarge } from './analysis.ts';
+import { modulesField, modulesOf } from './modules.ts';
 
 /**
  * The syntax errors, and where there are none, the static errors that BaseX would report (undeclared variables, unknown functions,
- * and so on: the names of imported modules cannot be judged here, as no other file is read), and warnings for what may fail when the query is evaluated.
+ * and so on: the names of imported modules are judged only where the host gives the modules), and warnings for what may fail when the query is evaluated.
  */
 export function diagnosticsOf(state: EditorState): Diagnostic[] {
   const length = state.doc.length;
@@ -15,7 +17,8 @@ export function diagnosticsOf(state: EditorState): Diagnostic[] {
       message: `The document has ${length} characters, more than the ${state.facet(analysisLimit)} that are analyzed: no colours, marks or completion.`,
     }];
   }
-  const { errors, problems, warnings } = analysisOf(state);
+  const analysis = analysisOf(state), { errors, warnings } = analysis;
+  const problems = [...analysis.problems, ...importedProblems(analysis, modulesOf(state))];
   const range = (begin: number, end: number) => ({ from: Math.min(begin, length), to: Math.min(Math.max(end, begin + 1), length) });
   return [
     ...errors.map((e): Diagnostic => ({
@@ -29,4 +32,7 @@ export function diagnosticsOf(state: EditorState): Diagnostic[] {
   ];
 }
 
-export const lint = [analysisField, linter(view => diagnosticsOf(view.state), { delay: 0 })];
+export const lint = [analysisField, modulesField, linter(view => diagnosticsOf(view.state), {
+  delay: 0,
+  needsRefresh: update => update.startState.field(modulesField) !== update.state.field(modulesField),
+})];
