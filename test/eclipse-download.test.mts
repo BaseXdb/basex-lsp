@@ -115,10 +115,12 @@ test('a corrupt cached Eclipse JAR is downloaded again and rechecked', async t =
   const file = await cacheFile(t);
   await writeFile(file, 'corrupt cache');
   let requests = 0;
+  const warnings: string[] = [];
   const result = await cachedJar({ url, file, sha256: digest() }, async () => {
     requests++; return bytes;
-  });
+  }, (message: string) => { warnings.push(message); });
   assert.equal(requests, 1);
+  assert.match(warnings.join(), /failed verification/);
   assert.equal(result.cached, false);
   assert.deepEqual(result.bytes, bytes);
 });
@@ -126,7 +128,7 @@ test('a corrupt cached Eclipse JAR is downloaded again and rechecked', async t =
 test('an Eclipse download with the wrong checksum is rejected without replacing the cache', async t => {
   const file = await cacheFile(t);
   await writeFile(file, 'corrupt cache');
-  await assert.rejects(cachedJar({ url, file, sha256: digest() }, async () => Buffer.from('bad download')), /sha256.*instead of/);
+  await assert.rejects(cachedJar({ url, file, sha256: digest() }, async () => Buffer.from('bad download'), warn), /sha256.*instead of/);
   assert.equal(await readFile(file, 'utf8'), 'corrupt cache');
 });
 

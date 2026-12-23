@@ -41,14 +41,14 @@ function check(url, bytes, expected) {
 }
 
 /** Revalidate every cached or downloaded JAR against its repository-pinned SHA-256. */
-export async function cachedJar({ url, file, sha256 }, get = download) {
+export async function cachedJar({ url, file, sha256 }, get = download, warn = console.warn) {
   if (!/^[a-f0-9]{64}$/i.test(sha256 ?? '')) throw new Error(`${url}: a valid pinned SHA-256 is required`);
   try {
     const bytes = await readFile(file);
     check(url, bytes, sha256);
     return { bytes, cached: true };
   } catch (error) {
-    if (error.code !== 'ENOENT') console.warn(`Cached ${file} failed verification; downloading again.`);
+    if (error.code !== 'ENOENT') warn(`Cached ${file} failed verification; downloading again.`);
   }
   const bytes = await get(url);
   check(url, bytes, sha256);
