@@ -23,9 +23,20 @@ export function maskedOf(analysis: Analysis): [number, number][] {
 
 const NAME = /(Q\{[^}]*\}[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?|[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?)\s*$/u;
 
+/** The end of the code that precedes an offset: whitespace, comments and other masked extents are skipped. */
+function codeBefore(text: string, masked: [number, number][], end: number): number {
+  for (let m = masked.length - 1; end > 0;) {
+    while (m >= 0 && masked[m][0] >= end) m--;
+    if (m >= 0 && masked[m][1] >= end) end = masked[m][0];
+    else if (/\s/.test(text[end - 1])) end--;
+    else break;
+  }
+  return end;
+}
+
 /**
  * The calls around an offset, innermost first: the unclosed parentheses that follow a function name. `masked` are the
- * extents of strings and comments, sorted, which are skipped. Declarations, annotations and dynamic calls are no calls.
+ * extents of strings and comments, sorted, which are skipped. Declarations, annotations, QName literals and dynamic calls are no calls.
  */
 export function callsAt(text: string, masked: [number, number][], offset: number): Call[] {
   if (masked.some(([b, e]) => b < offset && e === Infinity)) return [];   // typing in a construct that is not closed is no call
@@ -46,8 +57,9 @@ export function callsAt(text: string, masked: [number, number][], offset: number
     const before = text.slice(0, at), name = NAME.exec(before);
     if (!name) continue;
     const begin = name.index, rest = before.slice(0, begin);
-    if (/[$%.]$/.test(rest) || /\bfunction\s*$/.test(rest)) continue;   // a variable, an annotation, a declaration
-    const arrow = /=>\s*$/.test(rest) ? 1 : 0;
+    const code = text.slice(0, codeBefore(text, masked, begin));   // comments may separate the name from what belongs to it
+    if (/[$%.]$/.test(rest) || /(?:#|\bfunction)$/.test(code)) continue;   // a variable, an annotation, a QName literal, a declaration
+    const arrow = code.endsWith('=>') ? 1 : 0;
     calls.push({ name: name[1], begin, active: commas + arrow, arguments: commas + 1 + arrow });
   }
   return calls;

@@ -56,6 +56,17 @@ test('signature help: built-in functions, a repeated parameter, and the layout o
   assert.deepEqual(flat.parameters.map(([b, e]) => flat.label.slice(b, e)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
 });
 
+test('no signature help for the arguments of a QName literal, which calls no function', () => {
+  for (const code of ['#fn:abs(|1)', '# fn:abs(|1)', '#Q{http://www.w3.org/2005/xpath-functions}abs(|1', 'declare function local:f($a) { $a }; #local:f(|1)',
+    '# (: note :) fn:abs(|1)', '#(: a (: nested :) note :)(::)\n fn:abs(|1)']) {
+    assert.equal(help(code), undefined, code);
+  }
+  for (const code of ['fn:count(#fn:abs(|1))', 'fn:count(# (: note :) fn:abs(|1))']) {
+    assert.match(help(code)!.label, /^fn:count\(/, code);   // the call around it
+  }
+  assert.equal(help('1 => (: note :) fn:round(|2)')!.active, 1);   // a comment does not hide the arrow either
+});
+
 test('signature help skips a string whatever the line breaks of the document are', () => {
   for (const lineBreak of ['\n', '\r', '\r\n']) {
     const text = `1,${lineBreak}"abs("`;
