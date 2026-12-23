@@ -2,7 +2,7 @@
   "name": "basex-lsp",
   "displayName": "BaseX",
   "description": "BaseX XQuery language support",
-  "version": "2.0.0-SNAPSHOT",
+  "version": "3.0.0-SNAPSHOT",
   "publisher": "basex",
   "icon": "media/basex.png",
   "license": "BSD-3-Clause AND Apache-2.0",
