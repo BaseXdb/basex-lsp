@@ -1,6 +1,6 @@
 {
   "name": "basex-workspace",
-  "version": "3.0.0-SNAPSHOT",
+  "version": "4.0.0-SNAPSHOT",
   "private": true,
   "description": "BaseX XQuery language support: the LSP server and its editor integrations",
   "license": "BSD-3-Clause AND Apache-2.0",
