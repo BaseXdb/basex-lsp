@@ -56,7 +56,7 @@ test('signature help: built-in functions, a repeated parameter, and the layout o
   assert.ok(round.label.includes('\n'));   // wrapped by default
   const flat = help('round(1, |', { wrap: false })!;
   assert.ok(!flat.label.includes('\n'));
-  assert.deepEqual(flat.parameters.map(([b, e]) => flat.label.slice(b, e)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
+  assert.deepEqual(flat.parameters.map(([b, e]) => flat.label.slice(b, e)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as enum("floor", "ceiling", "toward-zero", "away-from-zero", "half-to-floor", "half-to-ceiling", "half-toward-zero", "half-away-from-zero", "half-to-even")? := …']);
 });
 
 test('no signature help for the arguments of a QName literal, which calls no function', () => {

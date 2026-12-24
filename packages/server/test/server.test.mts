@@ -513,7 +513,7 @@ test('signature help', async () => {
     open('fn:round(1, ');
     const round = await help(0, 12);
     assert.ok(!round.signatures[0].label.includes('\n'));
-    assert.deepEqual(round.signatures[0].parameters.map((p: any) => round.signatures[0].label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
+    assert.deepEqual(round.signatures[0].parameters.map((p: any) => round.signatures[0].label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as enum("floor", "ceiling", "toward-zero", "away-from-zero", "half-to-floor", "half-to-ceiling", "half-toward-zero", "half-away-from-zero", "half-to-even")? := …']);
     open('1 + 2');
     assert.equal(await help(0, 3), null);
     // a client that does not state a documentation format gets plain text
@@ -563,7 +563,7 @@ test('signature help: a long signature has one parameter per line, except for cl
       s.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'fn:round(1, ' } } });
       const { signatures: [signature] } = await s.request('textDocument/signatureHelp', { textDocument: { uri }, position: { line: 0, character: 12 } });
       assert.equal(signature.label.includes('\n'), multiline, String(name));
-      assert.deepEqual(signature.parameters.map((p: any) => signature.label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as xs:string? := …']);
+      assert.deepEqual(signature.parameters.map((p: any) => signature.label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as enum("floor", "ceiling", "toward-zero", "away-from-zero", "half-to-floor", "half-to-ceiling", "half-toward-zero", "half-away-from-zero", "half-to-even")? := …']);
     } finally {
       s.stop();
     }

@@ -1,6 +1,7 @@
 (:~
  : Extracts the signatures of the built-in functions from the internal data structures of BaseX (via Java calls), and the
- : links to their documentation, and writes the TypeScript module src/builtins.ts. Run with `npm run builtins`; the
+ : links to their documentation, and writes the TypeScript module src/builtins.ts. The links refer to the documentation of
+ : the major version of BaseX; other than a release, BaseX takes that of the next one, if it exists. Run with `npm run builtins`; the
  : command `basex` must be on the PATH. Derived from extract-functions.xq of codemirror-lang-xquery.
  :)
 
@@ -14,9 +15,21 @@ declare namespace array-iterator = "java:org.basex.util.ArrayIterator";
 declare namespace xhtml = "http://www.w3.org/1999/xhtml";
 
 declare variable $VERSION := db:system()//version/string();
-declare variable $DOC-BASE-URL := 'https://docs.basex.org/' || substring-before($VERSION, '.');
-declare variable $HOST := replace($DOC-BASE-URL, '^([a-z]+://[^/]+).*$', '$1');
+declare variable $HOST := 'https://docs.basex.org';
+declare variable $DOC-BASE-URL :=
+  let $major := xs:integer(substring-before($VERSION, '.'))
+  (: only the version of a release is a plain number; others read like '13.3 beta b8c0164' or '13.1 RC1' :)
+  let $next := not(matches($VERSION, '^[0-9.]+$')) and local:documented($major + 1)
+  return $HOST || '/' || (if ($next) then $major + 1 else $major);
 declare variable $XS := 'http://www.w3.org/2001/XMLSchema';
+
+(: whether a version has documentation of its own; an unknown one is redirected to the current one :)
+declare function local:documented($version) {
+  http:send-request(
+    <http:request method='head' follow-redirect='false'/>,
+    $HOST || '/' || $version || '/Table_of_Contents'
+  )[1]/@status = '200'
+};
 
 declare function local:fetch($url) {
   try { parse-html(fetch:text($url)) } catch * { () }
