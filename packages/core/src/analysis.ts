@@ -57,11 +57,11 @@ function cutOff(parser: XQuery.Parser, e: XQuery.ParseException, text: string, b
   for (const name of ['CDataSectionContents', 'DirPIContents', 'PragmaContents']) if (expected.includes(name)) return name;
   const quote = text[begin];
   if (quote !== '"' && quote !== "'") return undefined;
-  if (closesAttribute(text, begin)) return undefined;
   for (let i = begin + 1; i < text.length; i++) {
     if (text[i] === quote) { if (text[i + 1] === quote) i++; else return undefined; }   // a doubled quote is part of the string
   }
-  return 'StringLiteral';
+  // parses everything before the quote again: only asked if no other quote follows, as it would be asked for every faulty string otherwise
+  return closesAttribute(text, begin) ? undefined : 'StringLiteral';
 }
 
 /**

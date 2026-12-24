@@ -323,6 +323,14 @@ test('tokenize is the tokens of analyze, from the parse alone', () => {
   ]) assert.deepEqual(tokenize(text), analyze(text).tokens, JSON.stringify(text));
 });
 
+test('many faulty strings behind a long valid section are analyzed in linear time', () => {
+  const text = [...Array(2500).fill('"valid", 1 + 2,'), ...Array(500).fill('"a & b",'), '1'].join('\n');
+  const start = performance.now();
+  assert.equal(analyze(text).errors.length, 1);
+  // takes well below 0.1 s; more than 5 s if the text before each of the strings is parsed again
+  assert.ok(performance.now() - start < 2000);
+});
+
 test('computed element and attribute names are coloured like the direct ones', () => {
   const roles = (text: string) => show(text).filter(t => /^(class|property):/.test(t));
   assert.deepEqual(roles("element a:b {1}, attribute a:b {2}"), ['class:a:b', 'property:a:b']);
