@@ -54,6 +54,7 @@ export interface Occurrence {
   arity?: number; required?: number;   // functions: arguments of a call, or parameters of a declaration
   keywords?: boolean;   // a call with keyword arguments: its arity does not say which parameters are supplied
   reference?: boolean;   // a function reference `f#2`, not a call
+  cast?: 'single' | 'choice';   // types: the target of a cast, or a member of a choice that is one
   incomplete?: boolean;   // a call that is being typed: its arguments are not all there yet
   record?: boolean;   // the declaration of the constructor function of a record: it has the namespace of a type name
   recordType?: boolean;   // the declaration of the type of a record declaration

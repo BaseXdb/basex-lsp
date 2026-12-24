@@ -1,6 +1,7 @@
 import { XQuery } from './parser/XQuery.ts';
 import { validChar } from './errors.ts';
 import { decodeReferences, uriValue } from './navigate.ts';
+import { isBuiltInType } from './types.ts';
 import type { Declaration, DeclarationKind, ElementBinding, Fold, Import, Literal, Names, Occurrence, TagPair, TokenType } from './model.ts';
 
 /** A terminal; `type` is 'name' while a name token is waiting for its role, undefined for plain text. */
@@ -87,7 +88,7 @@ const BINDINGS = new Set(['ForItemBinding', 'ForMemberBinding', 'ForEntryBinding
   'LetArrayBinding', 'LetMapBinding', 'QuantifierBinding']);
 
 /** Nonterminals tracked for occurrences, in addition to SCOPES and BINDINGS. */
-const TRACKED = new Set(['FunctionBody', 'ModuleImport', 'BaseURIDecl', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName',
+const TRACKED = new Set(['FunctionBody', 'ModuleImport', 'BaseURIDecl', 'DefaultNamespaceDecl', 'ArrowTarget', 'VarRef', 'VarName', 'VarNameAndType', 'VarDecl', 'FunctionCall', 'NamedFunctionRef', 'TypeName', 'CastTarget',
   'PositionalArguments', 'KeywordArguments', 'ArgumentList', 'ParamWithDefault', 'ParamListWithDefaults', 'LabeledFieldDecl']);
 
 /** A run of tokens `first..last` (indices into `tokens`); `name` while it still awaits a role. */
@@ -212,7 +213,10 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   /** The declared records, with what the functions that they imply need: see `finishRecords`. */
   private readonly recordList: RecordInfo[] = [];
   /** The declared types that are not records, with what they are made of: see `finishTypes`. */
-  private readonly shapes: { type: Occurrence; shape: Shape }[] = [];
+  private readonly shapes: { type: Occurrence; shape: Shape; first: number; last: number }[] = [];
+  /** The targets of casts, as their types may not all be atomic: the alternatives of each, which are one if it is no choice. */
+  private readonly targets: { first: number; last: number; shape: Shape }[][] = [];
+  readonly invalidTargets: { begin: number; end: number; name: string }[] = [];
   /** The names of elements and of attributes that the module writes: in constructors, in steps of paths, and in tests. */
   readonly elementNames = new Set<string>();
   readonly attributeNames = new Set<string>();
@@ -328,7 +332,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       const o = this.occurrence(kind, true, tokens[n].begin, n, n, params?.arity ?? 0);
       o.required = params?.required ?? 0;
       if (record) o.recordType = true;
-      else if (kind === 'type') this.shapes.push({ type: o, shape: this.shapeOf(n + 2, e.last) });   // [name, as, type...]
+      else if (kind === 'type') this.shapes.push({ type: o, shape: this.shapeOf(n + 2, e.last), first: n + 2, last: e.last });   // [name, as, type...]
       if (record) this.constructorFunction(name, tokens[first].begin, tokens[n].end, begin, end, n, base, o);
     }
   }
@@ -337,13 +341,7 @@ export class Classifier implements XQuery.BottomUpEventHandler {
   private shapeOf(first: number, last: number): Shape {
     const word = this.text(first, first);
     if (word === '(') {   // in parentheses: one type, or a choice of the types that `|` separates
-      const choice: Shape[] = [];
-      for (let i = first + 1, from = i, depth = 0; i <= last; i++) {
-        const t = this.text(i, i);
-        if (i === last || (t === '|' && depth === 0)) { choice.push(this.shapeOf(from, i - 1)); from = i + 1; }
-        else if (t === '(') depth++;
-        else if (t === ')') depth--;
-      }
+      const choice = this.parts(first, last).map(([from, to]) => this.shapeOf(from, to));
       return choice.length === 1 ? choice[0] : { choice };
     }
     if (word === 'enum' && first < last) return 'enum';
@@ -358,6 +356,23 @@ export class Classifier implements XQuery.BottomUpEventHandler {
     return 'other';
   }
 
+  /** The token ranges of the types in the parentheses `first..last`, which `|` separates. */
+  private parts(first: number, last: number): [number, number][] {
+    const parts: [number, number][] = [];
+    for (let i = first + 1, from = i, depth = 0; i <= last; i++) {
+      const t = this.text(i, i);
+      if (i === last || (t === '|' && depth === 0)) { parts.push([from, i - 1]); from = i + 1; }
+      else if (t === '(') depth++;
+      else if (t === ')') depth--;
+    }
+    return parts;
+  }
+
+  /** The token ranges of the alternatives of the type `first..last`, with those of nested choices: itself, if it is none. */
+  private alternatives(first: number, last: number): [number, number][] {
+    return this.text(first, first) === '(' ? this.parts(first, last).flatMap(([from, to]) => this.alternatives(from, to)) : [[first, last]];
+  }
+
   /**
    * Notes the declared types that have no constructor function: there is one for a type that expands to a generalized atomic
    * type, through aliases as well. As in BaseX, not for `xs:anyAtomicType` or `xs:NOTATION` alone, though for a choice with one
@@ -365,8 +380,8 @@ export class Classifier implements XQuery.BottomUpEventHandler {
    */
   finishTypes(names: Names): void {
     type Kind = 'atomic' | 'assumed' | 'abstract' | 'other';
-    const declared = new Map(this.shapes.map(s => [names.key(s.type), s]));
-    for (const r of this.recordList) declared.set(names.key(r.type), { type: r.type, shape: 'other' });
+    const declared = new Map<string, { shape: Shape; first?: number; last?: number }>(this.shapes.map(s => [names.key(s.type), s]));
+    for (const r of this.recordList) declared.set(names.key(r.type), { shape: 'other' });
     const kinds = new Map<Shape, Kind | 'open'>();   // 'open' while the parts are being resolved
     const aliasOf = (shape: { name: Occurrence }) => declared.get(names.key(shape.name))?.shape;
     const partsOf = (shape: Shape): Shape[] => typeof shape === 'string' ? [] : 'choice' in shape ? shape.choice : [aliasOf(shape) ?? []].flat();
@@ -407,6 +422,60 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       const kind = kindOf(shape);
       if (kind === 'assumed') type.assumedConstructor = true;
       else if (kind !== 'atomic') type.noConstructor = true;
+    }
+    this.checkTargets(names, kindOf, declared);
+  }
+
+  /**
+   * Notes the alternatives of targets of casts that are not atomic. As in BaseX, a map, an array or a record is a target on its
+   * own, also by name, but not in a choice. BaseX counts alternatives that are the same as one. Types are not compared here:
+   * nothing is noted for a choice of one kind, such as `(array(xs:int) | array(xs:string))`, though BaseX may reject it, nor for
+   * one with a type that is not known here, as an imported one may be of any kind.
+   */
+  private checkTargets(names: Names, kindOf: (shape: Shape) => string, declared: Map<string, { first?: number; last?: number }>): void {
+    const suspects = this.targets.filter(alternatives => alternatives.some(a => kindOf(a.shape) === 'other'));
+    if (!suspects.length) return;
+    const records = new Set(this.recordList.map(r => names.key(r.type)));
+    const uses = new Map(this.occurrences.filter(o => o.kind === 'type' && !o.declaration).map(o => [o.begin, o]));
+    /** The kind of a named type that no `declare type` stands for, or nothing for `xs:error`, which BaseX drops from a choice. */
+    const namedKind = (key: string): string | undefined => {
+      if (records.has(key)) return 'record';
+      const [, uri, local] = /^type \{(.*)\}(.*)$/.exec(key) ?? [];
+      if (uri === 'http://www.w3.org/2001/XMLSchema') return local === 'error' ? undefined : 'atomic';
+      return uri !== undefined && isBuiltInType(uri, local) ? 'record' : 'unknown';   // the built-in types of other namespaces are records
+    };
+    /** The kinds of the types that a type consists of, through choices and the names of declared types: `atomic`, `map`, `array`, ... */
+    const kindsOf = (first: number, last: number): string[] => {
+      const kinds: string[] = [], seen = new Set<string>(), todo: [number, number][] = [[first, last]];
+      while (todo.length) {
+        const [from, to] = todo.pop()!;
+        const use = from === to ? uses.get(this.tokens[from].begin) : undefined;
+        const key = use && names.key(use), alias = key ? declared.get(key) : undefined, word = this.text(from, from);
+        if (word === '(') todo.push(...this.parts(from, to));
+        else if (alias?.first !== undefined) { if (!seen.has(key!)) { seen.add(key!); todo.push([alias.first, alias.last!]); } }
+        else if (key) { const kind = namedKind(key); if (kind) kinds.push(kind); }
+        else kinds.push(word === 'enum' ? 'atomic' : word === 'function' ? 'fn' : word);
+      }
+      return kinds;
+    };
+    const known = new Map<string, string[]>();   // the kinds by name, as many casts may go through the same chain of names
+    const kindsOfAlternative = ({ first, last }: { first: number; last: number }): string[] => {
+      const name = first === last ? this.text(first, first) : undefined;
+      if (name === undefined) return kindsOf(first, last);
+      const use = uses.get(this.tokens[first].begin), key = use ? names.key(use) : name;
+      let kinds = known.get(key);
+      if (!kinds) known.set(key, kinds = kindsOf(first, last));
+      return kinds;
+    };
+    for (const alternatives of suspects) {
+      const kinds = new Set(alternatives.flatMap(kindsOfAlternative));
+      const [kind] = kinds;
+      if (kinds.has('unknown')) continue;
+      if (kinds.size === 1 && (alternatives.length > 1 || /^(atomic|map|array|record)$/.test(kind))) continue;
+      for (const { first, last, shape } of alternatives) {
+        if (kindOf(shape) !== 'other') continue;
+        this.invalidTargets.push({ begin: this.tokens[first].begin, end: this.tokens[last].end, name: this.text(first, last) });
+      }
     }
   }
 
@@ -710,6 +779,18 @@ export class Classifier implements XQuery.BottomUpEventHandler {
       case 'NamedFunctionRef':
         this.occurrence('function', false, start(first), first.first, first.last, Number(this.text(stack[base + 2].first, stack[base + 2].last))).reference = true; break;
       case 'TypeName': this.occurrence('type', false, start(first), first.first, first.last); break;
+      case 'CastTarget': {   // the first child is the type, without an occurrence indicator
+        // the targets are the name itself, or the alternatives of a choice, not the names that maps, arrays and records are made of
+        const alternatives = this.alternatives(first.first, first.last);
+        const names = new Set(alternatives.filter(([from, to]) => from === to).map(([from]) => tokens[from].begin));
+        const cast = this.text(first.first, first.first) === '(' ? 'choice' : 'single';
+        for (let i = this.occurrences.length - 1; i >= 0 && this.occurrences[i].begin >= begin; i--) {   // the names have just been added
+          const o = this.occurrences[i];
+          if (o.kind === 'type' && names.has(o.begin)) o.cast = cast;
+        }
+        this.targets.push(alternatives.map(([from, to]) => ({ first: from, last: to, shape: this.shapeOf(from, to) })));
+        break;
+      }
       // lists nest to the left: [list ',' item], or are flat: [item (',' item)*]
       case 'PositionalArguments': case 'KeywordArguments': entry.args = (first.args ?? 1) + ((count - 1) >> 1); if (name === 'KeywordArguments') entry.keywords = true; break;
       case 'ArgumentList': entry.args = stack.slice(base).reduce((n, k) => n + (k.args ?? 0), 0); entry.keywords = stack.slice(base).some(k => k.keywords); break;

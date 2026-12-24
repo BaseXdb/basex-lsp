@@ -18,7 +18,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
-    "builtins": "basex -o packages/core/src/builtins.ts scripts/extract-functions.xq",
+    "builtins": "basex -o packages/core/src/builtins.ts scripts/extract-builtins.xq",
     "build:web": "npm run build && node scripts/build-web.mjs",
     "clean": "node scripts/clean.mjs",
     "typecheck": "node scripts/typecheck.mjs",

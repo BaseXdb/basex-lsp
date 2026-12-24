@@ -79,7 +79,7 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `tags.ts` | the names in the two tags of the direct element at an offset, for the marks of matching tags |
 | `rename.ts` | what a rename changes: the declaration and the uses of a variable, function or type (and the constructor calls of a type), and the reasons to refuse |
 | `calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
-| `builtins.ts` | the signatures and documentation links of the built-in functions: generated, do not edit |
+| `builtins.ts` | the signatures and documentation links of the built-in functions, and the built-in schema and record types: generated, do not edit |
 | `parser/XQuery.ts` | the generated parser: do not edit |
 
 ### Server (`packages/server/src`)

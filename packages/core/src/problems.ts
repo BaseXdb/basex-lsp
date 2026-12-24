@@ -2,7 +2,7 @@ import type { Classifier } from './classify.ts';
 import { builtinsByKey, builtinsIn } from './functions.ts';
 import { mayBeJavaClass } from './java.ts';
 import { constructorMayTake, constructorRange, localName, PREDECLARED_URIS, typeKeyOf } from './navigate.ts';
-import { isBuiltInType } from './types.ts';
+import { isBuiltInType, schemaType } from './types.ts';
 import type { Analysis, Occurrence, Problem } from './model.ts';
 
 const FN = 'http://www.w3.org/2005/xpath-functions';
@@ -10,7 +10,7 @@ const LOCAL = 'http://www.w3.org/2005/xquery-local-functions';
 const ERR = 'http://www.w3.org/2005/xqt-errors';
 
 /** What the classifier has found out about the module besides the analysis. */
-export type Facts = Pick<Classifier, 'prefixes' | 'schemas' | 'annotations' | 'library' | 'fieldsWithoutDefault' | 'invalidReferences'>;
+export type Facts = Pick<Classifier, 'prefixes' | 'schemas' | 'annotations' | 'library' | 'fieldsWithoutDefault' | 'invalidReferences' | 'invalidTargets'>;
 
 /** The text of the allowed arities, as BaseX words it: `1`, `1 or 2`, `1-3`, `at least 2`; a negative arity is a minimum. */
 export function arityText(arities: number[]): string {
@@ -32,6 +32,11 @@ export function wrongArity(o: Occurrence, arities: number[]): Problem {
 
 /** The problem of a type that is not known. */
 export const unknownType = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0051', message: `Unknown type: ${o.name}.` });
+
+/** The error of a cast to a type of XML Schema that is no target of casts. */
+const invalidCast = (o: Occurrence, code: string): Problem => ({
+  begin: o.begin, end: o.end, code, message: `${code === 'XQST0052' ? 'Type is not a simple type' : 'Invalid cast type'}: ${o.name}.`,
+});
 
 /** The problem of a variable that is not declared. */
 export const undeclaredVariable = (o: Occurrence): Problem => ({ begin: o.begin, end: o.end, code: 'XPST0008', message: `Undeclared variable: $${o.name}.` });
@@ -116,7 +121,14 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
     if (facts.annotations.some(a => a.begin <= o.begin && o.end <= a.end)) continue;   // a type annotation: another error in BaseX, and a schema type that it cannot know
     const uri = names.namespace(o);
     if (uri !== undefined && (mayBeJava(uri) || importedUris.has(uri))) continue;   // as for functions
-    if (declarations.has(names.key(o)) || (uri !== undefined && isBuiltInType(uri, localName(o.name)))) continue;
+    if (declarations.has(names.key(o))) continue;
+    // the target of a cast may be a list type, but not as a member of a choice; other types of XML Schema are known, but no target
+    const target = o.cast && uri !== undefined ? schemaType(uri, localName(o.name)) : undefined;
+    if (target && (o.cast === 'single' || target.item)) {
+      if (target.cast) problems.push(invalidCast(o, target.cast));
+      continue;
+    }
+    if (uri !== undefined && isBuiltInType(uri, localName(o.name))) continue;
     problems.push(unknownType(o));
   }
 
@@ -146,6 +158,9 @@ export function findProblems(analysis: Pick<Analysis, 'declarations' | 'occurren
 
   // XQST0148: a field of a record without a default value after one that has it (the implied function could not have the parameter)
   for (const f of facts.fieldsWithoutDefault) problems.push({ begin: f.begin, end: f.end, code: 'XQST0148', message: `Field must have a default value, as an earlier field has one: ${f.name}.` });
+
+  // XPST0080: a map, an array, a node type or the like as an alternative of the target of a cast
+  for (const t of facts.invalidTargets) problems.push({ begin: t.begin, end: t.end, code: 'XPST0080', message: `Invalid cast type: ${t.name}.` });
 
   // XQST0090: a character reference to a character that XML does not allow
   for (const r of facts.invalidReferences) problems.push({ begin: r.begin, end: r.end, code: 'XQST0090', message: `Invalid XML character: ${r.text}.` });

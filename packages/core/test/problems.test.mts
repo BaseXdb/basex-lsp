@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/analysis.ts';
+import { RECORD_TYPES } from '../src/builtins.ts';
 import { mayBeJavaClass } from '../src/java.ts';
 import { arityText } from '../src/problems.ts';
 
@@ -138,6 +139,13 @@ test('the text of the allowed arities is worded as in BaseX', () => {
   assert.equal(arityText([-2]), 'at least 2');
 });
 
+test('XPST0051: none of the built-in record types is reported', () => {
+  for (const type of RECORD_TYPES) assert.deepEqual(problems(`declare function local:f($a as Q${type}) { 1 }; 1`), [], type);
+  // with the predeclared prefixes, too
+  assert.deepEqual(problems('declare function local:f($a as archive:options-record, $b as fn:error-details-record) { 1 }; 1'), []);
+  assert.deepEqual(problems('1 instance of fn:nope-record'), ['XPST0051 Unknown type: fn:nope-record. [fn:nope-record]']);
+});
+
 test('XPST0051: a type that is not known', () => {
   assert.deepEqual(problems('1 instance of xs:foo'), ['XPST0051 Unknown type: xs:foo. [xs:foo]']);
   assert.deepEqual(problems('"a" cast as xs:foo'), ['XPST0051 Unknown type: xs:foo. [xs:foo]']);
@@ -153,7 +161,7 @@ test('XPST0051: types that are known are accepted', () => {
   for (const text of [
     'declare namespace s = "urn:s"; 1 instance of element(a, s:t), 1 instance of attribute(b, s:u), validate type s:v { <a/> }',   // type annotations: schema types
     '<e xmlns:p="http://www.w3.org/2001/XMLSchema" a="{ 1 instance of p:integer }"/>', '<a xmlns="http://www.w3.org/2001/XMLSchema">{ 1 cast as byte }</a>',   // names that an enclosing element gives a namespace
-    '1 instance of xs:integer', '1 instance of xs:numeric', '1 instance of xs:anyAtomicType', '() instance of xs:NMTOKENS', '1 instance of xs:integer?',
+    '1 instance of xs:integer', '1 instance of xs:numeric', '1 instance of xs:anyAtomicType', '"a" cast as xs:NMTOKENS?', 'declare type local:t as (xs:int | xs:string); "1" cast as local:t', '1 instance of xs:integer?',
     '"a" cast as xs:string', '"1" castable as xs:unsignedByte', 'xs:integer("1") instance of xs:decimal', '1 instance of element(a, xs:untyped)',
     'declare type local:t as xs:integer; 1 instance of local:t', 'declare record local:r(a as xs:string); 1 instance of local:r',
     'declare function local:f($a as local:t) { 1 }; declare type local:t as xs:integer; 1',   // declared after its use
@@ -164,6 +172,41 @@ test('XPST0051: types that are known are accepted', () => {
     'import schema namespace s = "urn:s"; 1 instance of s:thing', '1 instance of item()', '1 instance of function(*)', '1 instance of map(*)',
   ]) assert.deepEqual(problems(text), [], text);
   assert.deepEqual(problems('declare default element namespace "##any"; 1 instance of foo'), ['XPST0051 Unknown type: foo. [foo]']);
+});
+
+test('types of XML Schema that are not item types, or not targets of casts', () => {
+  for (const name of ['item', 'untyped', 'anyType', 'anySimpleType', 'precisionDecimal', 'NMTOKENS', 'ENTITIES', 'IDREFS']) {
+    assert.deepEqual(problems(`() instance of xs:${name}?`), [`XPST0051 Unknown type: xs:${name}. [xs:${name}]`], name);
+  }
+  assert.deepEqual(problems('1 cast as xs:untyped'), ['XQST0052 Type is not a simple type: xs:untyped. [xs:untyped]']);
+  assert.deepEqual(problems('1 castable as xs:anyAtomicType'), ['XPST0080 Invalid cast type: xs:anyAtomicType. [xs:anyAtomicType]']);
+  assert.deepEqual(problems('1 cast as (xs:int | xs:NOTATION)'), ['XPST0080 Invalid cast type: xs:NOTATION. [xs:NOTATION]']);
+  assert.deepEqual(problems('1 cast as (xs:int | xs:NMTOKENS)'), ['XPST0051 Unknown type: xs:NMTOKENS. [xs:NMTOKENS]']);   // no list type in a choice
+  assert.deepEqual(problems('1 cast as (xs:int | (: c :) (xs:NOTATION))').map(p => p.slice(0, 8)), ['XPST0080']);
+  // a map, an array or a record is a target on its own, but not as an alternative; other types that are not atomic are none at all
+  const types = 'declare type local:m as map(*); declare type local:n as (xs:int | local:m); declare record local:r(a); declare type local:c as (xs:int | xs:string); ';
+  assert.deepEqual(problems(types + 'map {} cast as (map(*)), map {} cast as local:m, map {} cast as local:r, 1 cast as local:c, 1 cast as (local:c | enum("a"))?, 1 cast as enum("a")?'), []);
+  for (const [type, name] of [['(xs:int | array(xs:int))', 'array(xs:int)'], ['(xs:int | (map(*) | xs:string))', 'map(*)'], ['(element(a) | xs:int)', 'element(a)'],
+    ['(element())', 'element()'], ['(xs:int | local:m)', 'local:m'], ['(local:r | xs:int)', 'local:r'], ['local:n', 'local:n']]) {
+    assert.deepEqual(problems(`${types}1 castable as ${type}`), [`XPST0080 Invalid cast type: ${name}. [${name}]`], type);
+  }
+  // BaseX counts alternatives that are the same as one. They are not compared: nothing is reported for a choice of one kind
+  const same = types + 'declare type local:o as map(*); declare type local:mm as (map(*) | local:o); ';
+  for (const type of ['(map(*) | map ( * ))', '(local:m | local:o)', '(local:mm | map(*))', 'local:mm', '(local:r | record(a))', '(xs:error | map(*))',
+    '(array(xs:int) | array(xs:integer))', '(element(a) | element(b))']) {
+    assert.deepEqual(problems(`${same}map {} cast as ${type}`), [], type);
+  }
+  assert.equal(problems('map {} cast as (map(*) | array(*))').length, 2);
+  // an imported type may be of any kind; a built-in record is one
+  const imported = 'import module namespace m = "urn:m" at "m.xqm"; declare type local:i as m:t; ';
+  assert.deepEqual(problems(`${imported}[] cast as (m:t | array(*)), [] cast as (local:i | array(*)), [] cast as (xs:int | map(*) | m:t)`), []);
+  assert.deepEqual(problems('[] cast as (fn:division-record | record(quotient, remainder))'), []);
+  // the types that a map, an array or a record is made of are no targets
+  assert.deepEqual(problems('map {} cast as map(xs:NOTATION, xs:anyAtomicType), [] cast as array(xs:anyAtomicType)'), []);
+  assert.deepEqual(problems('map {} cast as record(a as xs:anyAtomicType)'), []);
+  for (const type of ['array(xs:NMTOKENS)', 'map(xs:string, xs:NMTOKENS)', 'record(a as xs:NMTOKENS)']) {
+    assert.deepEqual(problems(`[] cast as ${type}`), ['XPST0051 Unknown type: xs:NMTOKENS. [xs:NMTOKENS]'], type);
+  }
 });
 
 test('XPST0017: a record declaration declares a function for its non-fixed fields; the defaults make arguments optional', () => {
