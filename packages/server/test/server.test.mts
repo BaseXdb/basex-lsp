@@ -516,16 +516,19 @@ test('signature help', async () => {
     assert.deepEqual(round.signatures[0].parameters.map((p: any) => round.signatures[0].label.slice(...p.label)), ['$value as xs:numeric?', '$precision as xs:integer? := …', '$mode as enum("floor", "ceiling", "toward-zero", "away-from-zero", "half-to-floor", "half-to-ceiling", "half-toward-zero", "half-away-from-zero", "half-to-even")? := …']);
     open('1 + 2');
     assert.equal(await help(0, 3), null);
-    // a client that does not state a documentation format gets plain text
-    const plain = start();
-    try {
-      await plain.request('initialize', { processId: null, rootUri: null, capabilities: {} });
-      plain.send({ method: 'initialized', params: {} });
-      plain.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'abs(' } } });
-      const documentation = (await plain.request('textDocument/signatureHelp', { textDocument, position: { line: 0, character: 4 } })).signatures[0].documentation;
-      assert.match(documentation, /^Documentation: https:\/\/docs\.basex\.org\/.*#fn:abs$/);
-    } finally {
-      plain.stop();
+    // no link for a client that does not state a documentation format, or that prefers plain text, as Eclipse does
+    for (const capabilities of [{}, { textDocument: { signatureHelp: { signatureInformation: { documentationFormat: ['plaintext', 'markdown'] } } } }]) {
+      const plain = start();
+      try {
+        await plain.request('initialize', { processId: null, rootUri: null, capabilities });
+        plain.send({ method: 'initialized', params: {} });
+        plain.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'xquery', version: 1, text: 'abs(' } } });
+        const [signature] = (await plain.request('textDocument/signatureHelp', { textDocument, position: { line: 0, character: 4 } })).signatures;
+        assert.match(signature.label, /^fn:abs\(/);
+        assert.equal(signature.documentation, undefined);
+      } finally {
+        plain.stop();
+      }
     }
   } finally {
     s.stop();

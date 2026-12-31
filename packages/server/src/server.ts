@@ -26,14 +26,15 @@ const legend: SemanticTokensLegend = { tokenTypes: [...tokenTypes], tokenModifie
 let repository: string | undefined = process.env.BASEX_REPOPATH || undefined;
 let configurable = false;   // whether the client can be asked for settings
 let refreshableTokens = false;   // whether the client can be told that the semantic tokens of all documents are to be fetched again
-let markdownSignatures = false;   // whether the client renders the documentation of a signature as Markdown
+let markdownSignatures = false;   // whether the client prefers Markdown for the documentation of a signature
 let wrapSignatures = true;   // whether a long signature may have one parameter per line: not where the label is shown without line breaks
 
 connection.onInitialize(params => {
   configurable = !!params.capabilities.workspace?.configuration;
   refreshableTokens = !!params.capabilities.workspace?.semanticTokens?.refreshSupport;
-  // without the format, a client takes plain text only
-  markdownSignatures = !!params.capabilities.textDocument?.signatureHelp?.signatureInformation?.documentationFormat?.includes(MarkupKind.Markdown);
+  // the formats are listed by preference, and without them, a client takes plain text only; Eclipse lists plain text first
+  // and shows Markdown as it is written
+  markdownSignatures = params.capabilities.textDocument?.signatureHelp?.signatureInformation?.documentationFormat?.[0] === MarkupKind.Markdown;
   // VS Code, and the editors that are based on it or on Monaco, show the label of a signature as plain text
   wrapSignatures = !/visual studio code|code - oss|vscodium|cursor|windsurf|theia|monaco/i.test(params.clientInfo?.name ?? '');
   return {
@@ -238,8 +239,9 @@ connection.onSignatureHelp(({ textDocument, position }) => {
   const help = signatureHelpAt(doc.getText(), analysis, doc.offsetAt(position), { wrap: wrapSignatures, imported: importedDeclarationOf(doc, analysis) });
   if (!help) return null;
   const url = help.documentation;
-  // the documentation of a built-in function is a link where the client renders Markdown, and else text with the URL
-  const note = url ? (markdownSignatures ? `[Documentation](${url})` : `Documentation: ${url}`) : help.definition ? definitionLine(doc, help.definition) : undefined;
+  // the documentation of a built-in function is a link where the client renders Markdown; else it is omitted, as the URL
+  // could be neither followed nor copied there, and the hover has the link
+  const note = url ? (markdownSignatures ? `[Documentation](${url})` : undefined) : help.definition ? definitionLine(doc, help.definition) : undefined;
   return {
     signatures: [{
       label: help.label, parameters: help.parameters.map(p => ({ label: p })),
