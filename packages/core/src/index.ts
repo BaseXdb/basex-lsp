@@ -18,6 +18,7 @@ export { renameAt, renameTarget } from './rename.ts';
 export { matchingTagsAt } from './tags.ts';
 export { uriToPath } from './uri.ts';
 export type { Completion, Completions } from './completion.ts';
+export { snippetOf } from './snippet.ts';
 
 export { definitionTargetAt, importedOccurrence, importedProblems, sites } from './imports.ts';
 export type { DefinitionTarget, ImportedOccurrence, ModulesOf } from './imports.ts';
@@ -31,3 +32,9 @@ export { builtinFor, builtinsIn, declaredSignature, documentationOf, hasFnFuncti
 export type { Layout } from './functions.ts';
 export type { Builtin } from './builtins.ts';
 export { incompleteCallAt, type IncompleteCall } from './help.ts';
+
+export {
+  cannotRename, defaultMaxAnalysisLength, definitionText, diagnosticsOf, highlightsAt, outlineOf, semanticData, signatureMarkdown, signatureNote,
+  tooLongMessage, usesAt,
+} from './present.ts';
+export type { Diagnostic } from './present.ts';

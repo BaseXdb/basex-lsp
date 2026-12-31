@@ -90,7 +90,7 @@ test('release and snapshot preparation keep all manifests, the lockfile and READ
   const dir = await temporary(t);
   const files = ['README.md', 'package.json', 'package-lock.json', 'scripts/release.mjs', 'scripts/version.mjs',
     'editors/eclipse/META-INF/MANIFEST.MF', 'editors/vscode/package.json', 'editors/codemirror/package.json',
-    'editors/basex-cm6/package.json'];
+    'editors/basex-cm6/package.json', 'editors/monaco/package.json'];
   for (const parent of ['packages', 'apps']) {
     for (const child of await readdir(parent)) {
       const file = `${parent}/${child}/package.json`;
@@ -123,11 +123,11 @@ test('release and snapshot preparation keep all manifests, the lockfile and READ
   assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /^\*Version 13\.1\.0\.\*$/m);
 });
 
-test('a release has five named assets, none of them missing or empty', async t => {
+test('a release has six named assets, none of them missing or empty', async t => {
   const dir = await temporary(t);
   const files = releaseFiles('1.2.3');
   assert.deepEqual(files, ['basex-cm6-1.2.3.js', 'basex-codemirror-lang-xquery-1.2.3.tgz',
-    'basex-lsp-1.2.3.vsix', 'basex-playground-1.2.3.tar.gz', 'org.basex.lsp.eclipse_1.2.3.jar']);
+    'basex-lsp-1.2.3.vsix', 'basex-monaco-xquery-1.2.3.tgz', 'basex-playground-1.2.3.tar.gz', 'org.basex.lsp.eclipse_1.2.3.jar']);
   await assert.rejects(checkAssets(dir, '1.2.3'), /ENOENT/);
   for (const file of files) await writeFile(path.join(dir, file), 'asset');
   await checkAssets(dir, '1.2.3');
@@ -153,7 +153,8 @@ test('playground release archive contains only the deployable files and requires
   const dist = path.join(dir, 'dist');
   await mkdir(web, { recursive: true });
   await mkdir(dist);
-  for (const file of ['index.html', 'main.js', 'basex.svg', 'main.js.map']) await writeFile(path.join(web, file), file);
+  const deployed = ['basex.svg', 'codemirror.html', 'codemirror.js', 'editor.worker.js', 'index.html', 'monaco.css', 'monaco.html', 'monaco.js', 'page.css', 'THIRD-PARTY-NOTICES.txt'];
+  for (const file of [...deployed, 'codemirror.js.map']) await writeFile(path.join(web, file), file);
   for (const file of releaseFiles('1.2.3').filter(file => !file.endsWith('.tar.gz'))) {
     await writeFile(path.join(dist, file), file);
   }
@@ -161,5 +162,5 @@ test('playground release archive contains only the deployable files and requires
   await prepareAssets(dir, '1.2.3');
   const archive = 'basex-playground-1.2.3.tar.gz';
   assert.deepEqual(execFileSync('tar', ['-tzf', archive], { cwd: dist, encoding: 'utf8' }).trim().split(/\r?\n/).sort(),
-    ['basex.svg', 'index.html', 'main.js']);
+    deployed.toSorted());
 });

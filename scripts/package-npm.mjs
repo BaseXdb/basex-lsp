@@ -1,12 +1,14 @@
-// Packs the CodeMirror package (editors/codemirror, after `npm run build`) as dist/<name>-<version>.tgz, the file that
-// `npm publish` would upload, and checks what it contains.
+// Packs an editor package (editors/codemirror or editors/monaco, after `npm run build`) as dist/<name>-<version>.tgz, the
+// file that `npm publish` would upload, and checks what it contains: node scripts/package-npm.mjs codemirror|monaco
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const folder = path.join(root, 'editors', 'codemirror');
+const name = process.argv[2];
+if (!['codemirror', 'monaco'].includes(name)) throw new Error('Use: node scripts/package-npm.mjs codemirror|monaco');
+const folder = path.join(root, 'editors', name);
 const dist = path.join(root, 'dist');
 mkdirSync(dist, { recursive: true });
 

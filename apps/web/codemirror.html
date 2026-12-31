@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XQuery in CodeMirror 6</title>
+<link rel="stylesheet" href="page.css">
+<style>
+  .cm-editor { height: 100%; }
+  .cm-editor.cm-focused { outline: none; }
+  .cm-scroller { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 13px; }
+  .cm-xq-occurrence { background: rgba(127, 127, 127, .3); border-radius: 2px; }   /* readable on any theme: the page's own themes say it with --mark */
+</style>
+</head>
+<body>
+<header>
+  <img src="basex.svg" alt="BaseX">
+  <h1>XQuery editor prototype: CodeMirror 6</h1>
+  <small class="version">basex-lsp %VERSION%</small>
+  <div class="choosers">
+    <select id="language" aria-label="Language"></select>
+    <select id="sample" aria-label="Sample"></select>
+    <select id="theme-select" aria-label="Theme"></select>
+  </div>
+</header>
+<main>
+  <div id="work">
+    <div id="editor"></div>
+    <section id="problems">
+      <h2 id="problems-title" role="button" tabindex="0" aria-expanded="true">Problems <small id="problems-count"></small></h2>
+      <ul id="problems-list" aria-label="Problems"></ul>
+    </section>
+  </div>
+  <aside>
+    <section id="outline-pane"><h2>Outline</h2><ul id="outline"></ul></section>
+    <section id="theme-pane">
+      <h2>Theme <small>active: <b id="theme-active"></b></small> <small class="preview">preview: <span id="theme-preview"></span></small></h2>
+      <div id="themes" role="listbox" aria-label="Themes"></div>
+    </section>
+  </aside>
+</main>
+<footer>
+  <span id="status"></span>
+  <span id="hint"></span>
+</footer>
+<script src="codemirror.js"></script>
+</body>
+</html>

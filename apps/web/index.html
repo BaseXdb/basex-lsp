@@ -3,119 +3,81 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XQuery editor prototype</title>
+<title>BaseX XQuery editor playgrounds</title>
+<link rel="stylesheet" href="page.css">
 <style>
-  :root, .vars-light {
-    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --panel: #f6f8fa; --accent: #0969da; --mark: #fff3b0;
-    --keyword: #cf222e; --string: #0a3069; --number: #0550ae; --operator: #6e7781; --comment: #6e7781; --regexp: #116329;
-    --decorator: #8250df; --variable: #953800; --function: #8250df; --method: #8250df; --parameter: #953800;
-    --namespace: #1a7f37; --type: #0550ae; --class: #116329; --property: #0550ae; --enumMember: #0550ae; --macro: #0a7d86;
-    --error: #cf222e; --warning: #9a6700; --info: #0969da; --hint: #6e7781;
-  }
-  /* the dark set: the class is set on the page by main.ts where the system is dark, and on the editor by its dark theme */
-  .vars-dark {
-    --bg: #0d1117; --fg: #e6edf3; --muted: #8b949e; --line: #30363d; --panel: #161b22; --accent: #58a6ff; --mark: #5a4a00;
-    --keyword: #ff7b72; --string: #a5d6ff; --number: #79c0ff; --operator: #8b949e; --comment: #8b949e; --regexp: #7ee787;
-    --decorator: #d2a8ff; --variable: #ffa657; --function: #d2a8ff; --method: #d2a8ff; --parameter: #ffa657;
-    --namespace: #7ee787; --type: #79c0ff; --class: #7ee787; --property: #79c0ff; --enumMember: #79c0ff; --macro: #56d4dd;
-    --error: #ff7b72; --warning: #d29922; --info: #58a6ff; --hint: #8b949e;
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { display: flex; flex-direction: column; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-  header img { height: 28px; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-  header select { margin-left: auto; font: inherit; padding: 2px 6px; }
-  header select + select { margin-left: 0; }
-  header #language { margin-left: auto; }
-  header #sample { margin-left: 0; }
-  /* a language without analysis: no outline, no problems, as their emptiness would say that the text is in order */
-  .colours-only #problems, .colours-only #outline-pane { display: none; }
-  #theme-select { display: none; }
-  main { flex: 1; display: flex; min-height: 0; }
-  #work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  #editor { flex: 1; min-height: 0; }
-  #problems { border-top: 1px solid var(--line); background: var(--panel); height: 160px; display: flex; flex-direction: column; }
-  #problems.closed { height: auto; }
-  #problems.closed ul { display: none; }
-  #problems h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0; padding: 4px 16px; display: flex; gap: 12px; align-items: baseline; cursor: pointer; }
-  #problems h2 small { text-transform: none; letter-spacing: 0; font-weight: normal; }
-  #problems ul { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; font-size: 13px; }
-  #problems li { display: flex; gap: 8px; padding: 1px 16px; cursor: pointer; align-items: baseline; }
-  #problems li:hover, #problems li:focus-visible { background: var(--line); outline: none; }
-  #problems li .severity { flex: none; width: 1em; text-align: center; }
-  #problems li .position, #problems li .source { flex: none; color: var(--muted); font-size: 12px; }
-  #problems li .message { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #problems li.error .severity { color: var(--error); }
-  #problems li.warning .severity { color: var(--warning); }
-  #problems li.info .severity { color: var(--info); }
-  #problems li.hint .severity { color: var(--hint); }
-  #problems .none { color: var(--muted); padding: 2px 16px; font-size: 12px; }
-  aside { width: 300px; border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
-  aside section { padding: 8px 0; overflow: auto; min-height: 0; }
-  #outline-pane { flex: 1 1 35%; }
-  #theme-pane { flex: 1 1 65%; border-top: 1px solid var(--line); }
-  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 16px 8px; display: flex; gap: 12px; align-items: baseline; }
-  aside h2 small { font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: normal; }
-  /* the header of the themes keeps its size whatever the names are: one line, the two names share the room and are cut off with an ellipsis,
-     as a header that wraps would move the list under the cursor, and the theme there would change, and the header with it, and so on */
-  #theme-pane h2 { flex-wrap: nowrap; white-space: nowrap; }
-  #theme-pane h2 small { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #theme-pane h2 small b { font-weight: 600; }
-  aside h2 .preview { opacity: .8; }
-  #themes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
-  #themes h3 { font-size: 11px; margin: 0 0 4px; color: var(--muted); }
-  .theme { padding: 2px 8px; margin-bottom: 3px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; cursor: pointer; user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .theme:hover { background: var(--line); }
-  .theme.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 600; }
-  .theme:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  #outline { list-style: none; margin: 0; padding: 0; }
-  #outline li { padding: 3px 16px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #outline li:hover { background: var(--line); }
-  #outline span { color: var(--muted); font-size: 12px; }
-  footer { padding: 4px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; display: flex; gap: 16px; }
-  .cm-editor { height: 100%; }
-  .cm-editor.cm-focused { outline: none; }
-  .cm-scroller { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; font-size: 13px; }
-  .cm-xq-occurrence { background: rgba(127, 127, 127, .3); border-radius: 2px; }   /* readable on any theme: the page's own themes say it with --mark */
-  /* on a narrow screen, the outline and the columns of themes are left out: the chooser of themes is the list of the header, which wraps under the title */
-  @media (max-width: 640px) {
-    aside { display: none; }
-    header { padding: 8px 12px; }
-    header h1 { flex: 1 1 auto; min-width: 0; font-size: 15px; }
-    header select, header select + select, #theme-select { display: inline-block; margin-left: 0; flex: 1 1 130px; min-width: 0; max-width: 100%; }
-  }
+  .start { width: 100%; max-width: 720px; margin: 0 auto; padding: 32px 16px; overflow: auto; }
+  .start img { height: 40px; }
+  .start h1 { font-size: 22px; font-weight: 600; margin: 16px 0 4px; }
+  .start p { color: var(--muted); margin: 0 0 24px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .choices a { display: block; padding: 16px 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; text-decoration: none; }
+  .choices a:hover, .choices a:focus-visible { border-color: var(--accent); }
+  .choices h2 { font-size: 16px; margin: 0 0 6px; color: var(--accent); }
+  .choices span { font-size: 13px; }
+  .licenses { margin: 24px 0 0; font-size: 12px; }
+  .licenses a { color: var(--muted); }
+  iframe { flex: 1; width: 100%; min-height: 0; border: 0; }
 </style>
 </head>
 <body>
-<header>
+<div class="start" id="start">
   <img src="basex.svg" alt="BaseX">
-  <h1>XQuery editor prototype</h1>
-  <select id="language" aria-label="Language"></select>
-  <select id="sample" aria-label="Sample"></select>
-  <select id="theme-select" aria-label="Theme"></select>
-</header>
-<main>
-  <div id="work">
-    <div id="editor"></div>
-    <section id="problems">
-      <h2 id="problems-title" role="button" tabindex="0" aria-expanded="true">Problems <small id="problems-count"></small></h2>
-      <ul id="problems-list" aria-label="Problems"></ul>
-    </section>
+  <h1>XQuery editor playgrounds <small class="version">basex-lsp %VERSION%</small></h1>
+  <p>XQuery language support for the dialect of BaseX, running in the browser, without a server. Choose an editor to try it in.</p>
+  <div class="choices">
+    <a href="#codemirror"><h2>CodeMirror 6</h2><span>Colours, errors, outline, completion, hover and signature help; also XQuery nested in Markdown and XML.</span></a>
+    <a href="#monaco"><h2>Monaco</h2><span>Colours, errors, outline, completion, hover, signature help and rename.</span></a>
   </div>
-  <aside>
-    <section id="outline-pane"><h2>Outline</h2><ul id="outline"></ul></section>
-    <section id="theme-pane">
-      <h2>Theme <small>active: <b id="theme-active"></b></small> <small class="preview">preview: <span id="theme-preview"></span></small></h2>
-      <div id="themes" role="listbox" aria-label="Themes"></div>
-    </section>
-  </aside>
-</main>
-<footer>
-  <span id="status"></span>
-  <span id="hint"></span>
-</footer>
-<script src="main.js"></script>
+  <p class="licenses"><a href="THIRD-PARTY-NOTICES.txt">Licenses</a></p>
+</div>
+<nav class="bar" id="bar" hidden>
+  <button type="button" class="switch" id="switch"></button>
+</nav>
+<script>
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const follow = () => document.documentElement.classList.toggle('vars-dark', system.matches);
+  follow();
+  system.addEventListener('change', follow);
+
+  // The chosen editor is shown in a frame, with the button that switches to the other one. The pages of the editors know
+  // nothing of each other: what one shows is asked of it, and given to the next, by messages.
+  const editors = { codemirror: { name: 'CodeMirror', other: 'monaco' }, monaco: { name: 'Monaco', other: 'codemirror' } };
+  const button = document.getElementById('switch');
+  let frame, shown;
+
+  function show(key, state) {
+    frame?.remove();   // a new frame each time: navigating one would add to the history
+    frame = undefined;
+    shown = key;
+    document.getElementById('start').hidden = !!key;
+    document.getElementById('bar').hidden = !key;
+    if (!key) return;
+    button.textContent = 'Switch to ' + editors[editors[key].other].name;
+    frame = document.createElement('iframe');
+    frame.title = 'XQuery in ' + editors[key].name;
+    frame.onload = () => {
+      if (state) frame.contentWindow.postMessage({ type: 'playground-set', state }, '*');
+      frame.focus();
+    };
+    frame.src = key + '.html';
+    document.body.append(frame);
+  }
+
+  function route() {
+    const key = Object.hasOwn(editors, location.hash.slice(1)) ? location.hash.slice(1) : undefined;
+    if (key !== shown) show(key);
+  }
+
+  button.onclick = () => frame.contentWindow.postMessage({ type: 'playground-get' }, '*');
+  addEventListener('message', event => {
+    if (!frame || event.source !== frame.contentWindow || event.data?.type !== 'playground-state') return;
+    const other = editors[shown].other;
+    history.replaceState(null, '', '#' + other);
+    show(other, event.data.state);
+  });
+  addEventListener('hashchange', route);
+  route();
+</script>
 </body>
 </html>

@@ -100,7 +100,8 @@ jobs:
         run: |
           npm run eclipse:libs
           node scripts/package-vscode.mjs
-          node scripts/package-codemirror.mjs
+          node scripts/package-npm.mjs codemirror
+          node scripts/package-npm.mjs monaco
           node scripts/build-cm6.mjs
           node scripts/package-eclipse.mjs
           node scripts/build-web.mjs

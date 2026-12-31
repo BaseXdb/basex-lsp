@@ -47,8 +47,9 @@ import only what the table says (the test `test/architecture.test.mts` checks it
 | `editors/vscode` | the VS Code extension: manifest, client, TextMate grammar | Node, `vscode`, `vscode-languageclient` |
 | `editors/eclipse` | the Eclipse plugin: file type, the LSP4E launcher (Java); its TM4E grammar is made from the one of VS Code | |
 | `editors/codemirror` | the CodeMirror 6 package (published as `@basex/codemirror-lang-xquery`): the language pack | `core`, CodeMirror, Lezer |
+| `editors/monaco` | the Monaco package (`@basex/monaco-xquery`): providers for Monaco | `core`, the types of Monaco, the language configuration of `assets/` |
 | `editors/basex-cm6` | the editor of the BaseX DBA, built into the script `dist/basex-cm6-<version>.js` (workspace private, not published to npm) | the package, CodeMirror, Lezer, its theme |
-| `apps/web` | a playground that uses the CodeMirror package in the browser | `core`, the package, the XML/Markdown composition of `basex-cm6`, CodeMirror and its themes |
+| `apps/web` | the playgrounds: a start page, and a page each that uses the CodeMirror and the Monaco package in the browser | `core`, the two packages, the XML/Markdown composition of `basex-cm6`, CodeMirror and its themes, Monaco |
 | `assets/` | what editors share: `language-configuration.json` (comments, brackets, the pairs that are closed when typed), the logo | |
 | `grammar/` | the EBNF grammar, copied from the REx repository | |
 | `scripts/` | build, packaging, grammar, versions | |
@@ -74,10 +75,12 @@ boundaries as well: the core is compiled without Node and DOM types.
 | `warnings.ts` | the warnings for what is valid but may fail or is probably not meant: the context value in a function body, unused declarations (a list of checks: add one there), found from the text and the facts of the classifier |
 | `imports.ts` | what the modules of the imports tell: the declaration of a name, the problems of imported names, and where "go to definition" leads; the host gives the modules |
 | `help.ts` | hover and signature help: the signature at an offset, from the module, an import (a callback) or the built-ins |
+| `present.ts` | what the server and the editor packages show of an analysis, as far as it does not depend on an editor: diagnostics, the note below a signature, semantic token data, the uses of a name, the outline |
 | `uri.ts` | the path that BaseX makes of a namespace URI (`uriToPath`): the module file in a repository, and the name of a Java class; `uri2path.json` in its tests is produced by `U2P.java` from the BaseX algorithm |
 | `java.ts` | whether BaseX could take a namespace for a Java class (`mayBeJavaClass`), from that path |
 | `tags.ts` | the names in the two tags of the direct element at an offset, for the marks of matching tags |
 | `rename.ts` | what a rename changes: the declaration and the uses of a variable, function or type (and the constructor calls of a type), and the reasons to refuse |
+| `snippet.ts` | the snippet of a function call for a completion (escaping), for the server and Monaco |
 | `calls.ts` | finds the calls around an offset in the text (for signature help, as the call may be incomplete) |
 | `builtins.ts` | the signatures and documentation links of the built-in functions, and the built-in schema and record types: generated, do not edit |
 | `parser/XQuery.ts` | the generated parser: do not edit |
@@ -87,7 +90,6 @@ boundaries as well: the core is compiled without Node and DOM types.
 | File | Role |
 | --- | --- |
 | `server.ts` | the LSP server (stdio/IPC): document sync and all requests, settings, the cache of analyses (a document longer than `basex.maxAnalysisLength` gets an empty analysis and one information; such a module is not read for the names of imports; when that setting changes, a client that supports it is asked to fetch the semantic tokens again) |
-| `snippet.ts` | the snippet of a function call for the LSP completion (escaping) |
 | `imports.ts` | gives the lookup of the core (`imports.ts` there) the modules of the files of an import |
 | `modules.ts` | the files of module imports (location hints, base URI, repository), and imports without a module |
 | `repository.ts` | the repositories of BaseX, the file of a namespace in them (by `uriToPath` of the core), and the modules BaseX provides |
@@ -106,18 +108,19 @@ boundaries as well: the core is compiled without Node and DOM types.
 
 ```
 npm install
-npm run build            # bundle server, client and CodeMirror package: packages/server/out/server.cjs, editors/vscode/out/, editors/codemirror/dist/
+npm run build            # bundle server, client and editor packages: packages/server/out/server.cjs, editors/vscode/out/, editors/*/dist/
 npm run clean            # remove the build artifacts: the out/ folders, what the build copies into editors/vscode, dist/
 npm run typecheck        # every package, with its own settings
 npm test                 # build, then the tests (node:test)
 npm run package:vscode   # typecheck + build + dist/basex-lsp-<version>.vsix
 npm run install:vscode   # package:vscode, then install the .vsix into VS Code (default profile; `-- <profile>` for another one)
 npm run package:codemirror # typecheck + build + dist/basex-codemirror-lang-xquery-<version>.tgz
+npm run package:monaco   # typecheck + build + dist/basex-monaco-xquery-<version>.tgz
 npm run build:cm6        # dist/basex-cm6-<version>.js, the editor of the DBA, without the checks
 npm run package:cm6      # typecheck, then build:cm6
 npm run eclipse:libs     # download the jars that the Eclipse plugin is compiled against, into out/eclipse-libs
 npm run package:eclipse  # typecheck + build + the Eclipse plugin jar in dist/ (needs a JDK, and those jars or ECLIPSE_HOME)
-npm run build:web        # the playground: apps/web/out/index.html
+npm run build:web        # the playgrounds: apps/web/out/index.html
 npm run rebuild          # everything from scratch: clean, typecheck, test (which builds), then all deliverables in dist/ (.vsix, .tgz, DBA script, Eclipse jar) and the playground
 npm run version          # check that all manifests have the version of the root package.json
 npm run version set 0.2.0  # set the version everywhere
@@ -191,9 +194,10 @@ Each draft contains these assets (GitHub also provides source archives for the t
 | --- | --- |
 | `basex-lsp-<version>.vsix` | VS Code extension, including the language server |
 | `basex-codemirror-lang-xquery-<version>.tgz` | CodeMirror npm package |
+| `basex-monaco-xquery-<version>.tgz` | Monaco npm package |
 | `basex-cm6-<version>.js` | Standalone BaseX DBA editor |
 | `org.basex.lsp.eclipse_<version>.jar` | Eclipse plugin, including the language server |
-| `basex-playground-<version>.tar.gz` | Static playground (`index.html`, `main.js`, `basex.svg`), without source maps |
+| `basex-playground-<version>.tar.gz` | Static playgrounds (the start page, CodeMirror and Monaco), without source maps |
 
 To verify a download, compare `sha256sum <file>` on Linux, or `Get-FileHash -Algorithm SHA256 <file>` on PowerShell,
 with the digest that GitHub shows for the asset on the release page.
@@ -211,12 +215,14 @@ token must be allowed to push to the default branch for this step to complete au
 
 ## Playground
 
-`apps/web` is a page that uses the CodeMirror package: highlighting, errors, folding, completion, hover, signature help,
+`apps/web` has two playgrounds, `codemirror.html` and `monaco.html`, each complete by itself, and a start page (`index.html`) that shows the chosen one in a frame, below a button that switches to the other (the browser's Back button leads to the start page again). The pages of the editors know nothing of each other: the start page asks one for what it shows and gives it to the next, by messages (`frameable` in `ui.ts`): the text, the sample, the selection, the folding of the problems (the first three for XQuery only), and whether the theme is dark. Both pages have the outline, the Problems pane, the samples and a chooser of themes (`ui.ts`); the Monaco one has no chooser of languages. Each has themes of its own: those of CodeMirror (`themes.ts`), and those that come with Monaco, plus some of the `monaco-themes` collection (`monaco-themes.ts`); the Monaco page uses nothing of CodeMirror. The build writes the notices of the contained work to `THIRD-PARTY-NOTICES.txt` (`scripts/notices.mjs`); a theme of the collection is added only if the license of its original is known, and named there. The pages show the version of the root `package.json`.
+
+The CodeMirror page uses the CodeMirror package: highlighting, errors, folding, completion, hover, signature help,
 occurrences, F12 / Ctrl-click go to definition, an outline and status line from the analysis of the core, a Problems pane below the editor (all diagnostics of every severity in the order of the text, from `forEachDiagnostic`; a click selects what they mark; the pane can be folded), a chooser of languages (XQuery, with all its features; and xml-markdown, XML whose text is Markdown, with XQuery nested in its fenced blocks by `xqueryEmbedded()`, as in the pages of the BaseX wiki: `xml-markdown.ts`, with a page of the wiki as sample in `samples/`), and a chooser of themes
 (`themes.ts`: the colours of the page as a light and a dark theme, the default style of CodeMirror, and the themes of `@fsegurai/codemirror-theme-bundle` and `@codemirror/theme-one-dark`;
 hovering shows a theme, a click keeps it, the choice is remembered in the browser; where the column is hidden on a narrow screen, a list in the header does the same). There is no
-server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the page to `apps/web/out/`; open `index.html` there, or serve the folder
-with any static server. The [CI workflow](.github/workflows/ci.yml) builds the playground on pushes and pull requests.
+server and no LSP; module and repository features need the file system and are not available. `npm run build:web` writes the pages to `apps/web/out/`; serve the folder
+with any static server, or open `index.html` there (from a file, Monaco cannot start its web worker, and does its work on the main thread). The [CI workflow](.github/workflows/ci.yml) builds the playground on pushes and pull requests.
 After the tests pass, pushes to the repository's default branch deploy it to GitHub Pages. A manual workflow run
 on the default branch can deploy it again. The deployment URL is shown in the workflow run and the `github-pages` environment;
 it is supplied by GitHub, so the workflow needs no URL change when the repository moves to another owner.
@@ -251,6 +257,23 @@ package:codemirror` packs the `.tgz` that `npm publish` would upload and checks 
 `test/codemirror-package.test.mts` checks that the bundles depend on the declared peers only and load in Node. The package name is
 a working name: choose the one to publish under when it is published.
 
+## Monaco
+
+`editors/monaco` is `registerXQuery(monaco)`, which gives Monaco providers that use the core directly, without the language server
+(`src/index.ts`; the server is the model for the mapping). The colours are semantic tokens, and `src/grammar.ts` colours nothing:
+like the TextMate grammar, it tells the editor where strings and comments are. What a user of the package has to know is in its
+[README](editors/monaco/README.md); the playground (see [Playground](#playground)) is where to try it.
+
+The build bundles it as the CodeMirror package, into `dist/index.js`, `dist/index.cjs` and `dist/index.d.ts`: the core is inlined,
+and Monaco is not imported, as the host hands it over; only the declarations refer to it. `npm run package:monaco` packs the
+`.tgz` and checks its contents, and `test/monaco-package.test.mts` checks the bundles. The package name is a working name, as
+that of the CodeMirror package.
+
+Open:
+- Module imports: only single documents work. The loading in `editors/codemirror/src/modules.ts` that does not depend on
+  CodeMirror could be shared, with the same host interface.
+- The analysis runs on the main thread; a web worker would keep very large documents from blocking the editor.
+
 ## Packaging
 
 The `.vsix` contains what `files` in `editors/vscode/package.json` lists. The Marketplace page is the README, and `vsce`
@@ -258,7 +281,7 @@ rejects SVG images there, so `scripts/package-vscode.mjs` packages a copy that u
 pointing into the GitHub repository named in `editors/vscode/package.json`. Documentation links between files stay relative
 in the source; the packaging script resolves them to GitHub URLs for the Marketplace, including the repository-relative issues link.
 
-Run the `package:*` commands above to create the `.vsix`, CodeMirror `.tgz`, Eclipse jar and DBA editor script in `dist/`.
+Run the `package:*` commands above to create the `.vsix`, CodeMirror and Monaco `.tgz`, Eclipse jar and DBA editor script in `dist/`.
 The [CI workflow](.github/workflows/ci.yml) also runs on pushes, pull requests and manual dispatches. It uses Node.js 22 and
 the npm cache, runs the typecheck and tests, then builds each package in a separate matrix job. The Eclipse job sets up
 JDK 21 and downloads the pinned compile dependencies with `npm run eclipse:libs`.

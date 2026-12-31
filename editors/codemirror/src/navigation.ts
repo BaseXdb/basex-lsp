@@ -1,15 +1,12 @@
 import { Prec } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, keymap, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { declarationOf, definitionTargetAt, matchingTagsAt, occurrenceAt, referencesOf } from '@basex/core';
+import { definitionTargetAt, highlightsAt, usesAt } from '@basex/core';
 import { analysisField, analysisOf } from './analysis.ts';
 import { followImport } from './modules.ts';
 
 /** The ranges of the declaration of the name at an offset, and of all its uses, in text order. */
 export function occurrencesAt(view: EditorView, pos: number): [number, number][] {
-  const { occurrences } = analysisOf(view.state);
-  const at = occurrenceAt(occurrences, pos);
-  const declaration = at < 0 ? -1 : declarationOf(occurrences, at);
-  return declaration < 0 ? [] : referencesOf(occurrences, declaration, true).map(i => [occurrences[i].begin, occurrences[i].end]);
+  return usesAt(analysisOf(view.state), pos).map(u => [u.begin, u.end]);
 }
 
 const occurrenceMark = Decoration.mark({ class: 'cm-xq-occurrence' });
@@ -20,9 +17,8 @@ const occurrences = ViewPlugin.fromClass(class {
   constructor(view: EditorView) { this.decorations = this.build(view); }
   update(update: ViewUpdate) { if (update.docChanged || update.selectionSet) this.decorations = this.build(update.view); }
   build(view: EditorView): DecorationSet {
-    const head = view.state.selection.main.head, found = occurrencesAt(view, head);
     // on a name in a tag, the name in the other tag of the element is marked as well
-    return Decoration.set((found.length ? found : matchingTagsAt(analysisOf(view.state), head)).map(([from, to]) => occurrenceMark.range(from, to)), true);
+    return Decoration.set(highlightsAt(analysisOf(view.state), view.state.selection.main.head).map(([from, to]) => occurrenceMark.range(from, to)), true);
   }
 }, { decorations: plugin => plugin.decorations });
 

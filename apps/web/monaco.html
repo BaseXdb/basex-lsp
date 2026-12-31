@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XQuery in Monaco</title>
+<link rel="stylesheet" href="monaco.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header>
+  <img src="basex.svg" alt="BaseX">
+  <h1>XQuery editor prototype: Monaco</h1>
+  <small class="version">basex-lsp %VERSION%</small>
+  <div class="choosers">
+    <select id="sample" aria-label="Sample"></select>
+    <select id="theme-select" aria-label="Theme"></select>
+  </div>
+</header>
+<main>
+  <div id="work">
+    <div id="editor"></div>
+    <section id="problems">
+      <h2 id="problems-title" role="button" tabindex="0" aria-expanded="true">Problems <small id="problems-count"></small></h2>
+      <ul id="problems-list" aria-label="Problems"></ul>
+    </section>
+  </div>
+  <aside>
+    <section id="outline-pane"><h2>Outline</h2><ul id="outline"></ul></section>
+    <section id="theme-pane">
+      <h2>Theme <small>active: <b id="theme-active"></b></small> <small class="preview">preview: <span id="theme-preview"></span></small></h2>
+      <div id="themes" role="listbox" aria-label="Themes"></div>
+    </section>
+  </aside>
+</main>
+<footer>
+  <span id="status"></span>
+  <span id="hint"></span>
+</footer>
+<script src="monaco.js"></script>
+</body>
+</html>

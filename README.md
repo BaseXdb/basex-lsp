@@ -1,8 +1,8 @@
 # basex-lsp <img src="assets/media/basex.svg" alt="BaseX" width="40" align="right">
 
-XQuery language support for **VS Code**, **Eclipse** and **CodeMirror 6**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
+XQuery language support for **VS Code**, **Eclipse**, **CodeMirror 6** and **Monaco**, from one analysis: a [REx](https://github.com/GuntherRademacher/rex-parser-generator) parser for a grammar of
 XQuery 4.0 with the BaseX extensions (full text, update, and the BaseX syntax). BaseX itself defines the language and the
-grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror runs it in the browser.
+grammar follows it. VS Code and Eclipse get the analysis from a language server (LSP); CodeMirror and Monaco run it in the browser.
 *Development (4.0.0-SNAPSHOT).*
 
 ## What it does
@@ -70,6 +70,9 @@ Download packages from [Releases](/../../releases), or build them locally as des
 
 **CodeMirror 6** (web editors): the package `@basex/codemirror-lang-xquery`, built as `dist/basex-codemirror-lang-xquery-<version>.tgz`
 with `npm run package:codemirror`, has the same analysis in the browser, without a server. See [editors/codemirror/README.md](editors/codemirror/README.md).
+
+**Monaco** (web editors): the package `@basex/monaco-xquery`, built as `dist/basex-monaco-xquery-<version>.tgz`
+with `npm run package:monaco`, has the analysis of single documents in the browser, without a server. See [editors/monaco/README.md](editors/monaco/README.md).
 
 **BaseX DBA**: `dist/basex-cm6-<version>.js`, the editor of the DBA (CodeMirror 6 with this language support), is built with `npm run package:cm6`. See
 [editors/basex-cm6/README.md](editors/basex-cm6/README.md).

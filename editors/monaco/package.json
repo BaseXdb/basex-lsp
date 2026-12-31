@@ -1,0 +1,43 @@
+{
+  "name": "@basex/monaco-xquery",
+  "version": "4.0.0-SNAPSHOT",
+  "description": "BaseX XQuery language support for the Monaco editor: colours, errors, folding, completion, hover, signature help, navigation and rename for the XQuery dialect of BaseX, from a REx parser",
+  "keywords": [
+    "monaco",
+    "monaco-editor",
+    "xquery",
+    "basex",
+    "language",
+    "editor"
+  ],
+  "license": "BSD-3-Clause AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BaseXdb/basex-lsp"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "LICENSES"
+  ],
+  "peerDependencies": {
+    "monaco-editor": ">=0.58.0"
+  },
+  "devDependencies": {
+    "@basex/core": "*",
+    "monaco-editor": "^0.58.0"
+  }
+}

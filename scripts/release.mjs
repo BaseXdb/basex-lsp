@@ -41,11 +41,15 @@ export function nextSnapshot(existingVersions, releasedVersion) {
   return `${selectVersion([...existingVersions, releasedVersion])}-SNAPSHOT`;
 }
 
+/** The files of the playgrounds, in apps/web/out, as they are deployed: without the source maps. */
+export const PLAYGROUND = ['index.html', 'codemirror.html', 'codemirror.js', 'monaco.html', 'monaco.js', 'monaco.css', 'editor.worker.js', 'page.css', 'basex.svg', 'THIRD-PARTY-NOTICES.txt'];
+
 export function releaseFiles(version) {
   validateVersion(version);
   return [
     `basex-lsp-${version}.vsix`,
     `basex-codemirror-lang-xquery-${version}.tgz`,
+    `basex-monaco-xquery-${version}.tgz`,
     `basex-cm6-${version}.js`,
     `org.basex.lsp.eclipse_${version}.jar`,
     `basex-playground-${version}.tar.gz`,
@@ -104,7 +108,7 @@ export async function prepareAssets(root, version) {
   await mkdir(dist, { recursive: true });
   // GNU tar interprets a Windows drive prefix in an archive path as a remote host.
   execFileSync('tar', ['-czf', `dist/basex-playground-${version}.tar.gz`,
-    '-C', 'apps/web/out', 'index.html', 'main.js', 'basex.svg'], { cwd: root, stdio: 'inherit' });
+    '-C', 'apps/web/out', ...PLAYGROUND], { cwd: root, stdio: 'inherit' });
   await checkAssets(dist, version);
 }
 

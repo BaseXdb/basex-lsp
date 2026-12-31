@@ -1,8 +1,8 @@
 import { Facet, StateField, type EditorState, type Text } from '@codemirror/state';
-import { analyze, maskedOf, type Analysis } from '@basex/core';
+import { analyze, maskedOf, type Analysis, defaultMaxAnalysisLength } from '@basex/core';
 
 /** The longest document, in characters, that is analyzed by default: the analysis takes about 0.4 s for the 975,000 characters of the XQuery 3.1 grammar module, at each change. */
-export const DEFAULT_LIMIT = 1_000_000;
+export const DEFAULT_LIMIT = defaultMaxAnalysisLength;
 
 /** The length from which a document is not analyzed (set by `xquery()`). */
 export const analysisLimit = Facet.define<number, number>({ combine: values => values.length ? Math.min(...values) : DEFAULT_LIMIT });

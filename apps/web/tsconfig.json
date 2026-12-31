@@ -3,9 +3,12 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
+    "resolveJsonModule": true,
     "paths": {
       "@basex/codemirror-lang-xquery": ["../../editors/codemirror/src/index.ts"],
-      "basex-cm6/xml-markdown": ["../../editors/basex-cm6/src/xml-markdown.ts"]
+      "@basex/monaco-xquery": ["../../editors/monaco/src/index.ts"],
+      "basex-cm6/xml-markdown": ["../../editors/basex-cm6/src/xml-markdown.ts"],
+      "monaco-themes/themes/*": ["../../node_modules/monaco-themes/themes/*"]
     }
   },
   "include": ["*.ts"]

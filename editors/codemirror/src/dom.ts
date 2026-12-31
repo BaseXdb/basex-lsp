@@ -1,3 +1,5 @@
+import { definitionText } from '@basex/core';
+
 /**
  * The content of a tooltip, or of the information beside a proposal: a signature, in which one parameter may be marked as the
  * active one, and a link to the documentation, or for a function of the document the line of its definition, which is a link
@@ -36,7 +38,7 @@ export function signatureDom(signature: string, documentation?: string, active?:
       link.addEventListener('mousedown', event => event.preventDefault());   // the editor keeps its focus and selection until the click
       link.addEventListener('click', event => { event.preventDefault(); definition.select!(); });
       note.append(link, definition.module ? ` (${definition.module}, line ${definition.line})` : ` (line ${definition.line})`);
-    } else note.textContent = definition.module ? `Definition: ${definition.module}, line ${definition.line}` : `Definition: line ${definition.line}`;
+    } else note.textContent = definitionText(definition.line, definition.module);
     dom.append(note);
   }
   return dom;

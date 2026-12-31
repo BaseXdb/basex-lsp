@@ -1,4 +1,4 @@
-/** The themes that the playground offers to try: the colours of its own page, and CodeMirror themes of the bundle by @fsegurai. */
+/** The themes that the playground for CodeMirror offers to try: the colours of its own page, and CodeMirror themes of the bundle by @fsegurai. */
 import type { Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';

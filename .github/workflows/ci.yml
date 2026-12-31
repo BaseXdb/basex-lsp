@@ -40,6 +40,9 @@ jobs:
           - target: codemirror
             artifact: basex-codemirror-lang-xquery
             path: dist/*.tgz
+          - target: monaco
+            artifact: basex-monaco-xquery
+            path: dist/*.tgz
           - target: cm6
             artifact: basex-cm6
             path: dist/basex-cm6-*.js
@@ -95,11 +98,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:web
-      # Publish the same three files as before, without development source maps.
+      # Publish the start page and both playgrounds, without development source maps.
       - name: Prepare site
         run: |
           mkdir -p "$RUNNER_TEMP/playground"
-          cp apps/web/out/index.html apps/web/out/main.js apps/web/out/basex.svg "$RUNNER_TEMP/playground/"
+          cp apps/web/out/*.{html,js,css,svg,txt} "$RUNNER_TEMP/playground/"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

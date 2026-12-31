@@ -1,6 +1,7 @@
 import { defaultHighlightStyle, LanguageSupport, syntaxHighlighting, type Language } from '@codemirror/language';
 import type { EditorState, Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import { outlineOf } from '@basex/core';
 import { analysisField, analysisLimit, DEFAULT_LIMIT } from './analysis.ts';
 import { completion, completionSource } from './completion.ts';
 import { closers, indentation } from './editing.ts';
@@ -103,7 +104,7 @@ export interface XQueryDeclaration {
 /** The declarations of the prolog of the document, in text order, for an outline; empty if the state has no `xquery()`. */
 export function xqueryOutline(state: EditorState): XQueryDeclaration[] {
   const analysis = state.field(analysisField, false);
-  return analysis ? analysis.declarations.filter(d => !d.implicit).map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
+  return analysis ? outlineOf(analysis).map(({ kind, name, detail, nameBegin, nameEnd }) => ({ kind, name, detail, nameBegin, nameEnd })) : [];
 }
 
 /** The options of `xqueryEmbedded()`. */

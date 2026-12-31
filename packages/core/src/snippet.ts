@@ -1,4 +1,4 @@
-import type { Completion } from '@basex/core';
+import type { Completion } from './completion.ts';
 
 /** Escapes the characters that have a meaning in an LSP snippet: `$`, `}` and the backslash. */
 const escape = (text: string) => text.replace(/[\\$}]/g, '\\$&');

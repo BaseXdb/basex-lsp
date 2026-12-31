@@ -1,16 +1,16 @@
 import {
   createConnection, TextDocuments, TextDocumentSyncKind, DiagnosticSeverity, DiagnosticTag, SymbolKind, FoldingRangeKind,
-  SemanticTokensBuilder, ResponseError, LSPErrorCodes, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
+  ResponseError, LSPErrorCodes, MarkupKind, CompletionItemKind, InsertTextFormat, type DocumentSymbol, type Position, type SemanticTokensLegend,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import {
-  analyze, tokenTypes, declarationOf, occurrenceAt, referencesOf, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
-  definitionTargetAt, declarationAtName, sites,
+  analyze, tokenTypes, hoverAt, signatureHelpAt, maskedOf, completionsAt, renameAt, renameTarget, matchingTagsAt,
+  definitionTargetAt, declarationAtName, sites, snippetOf,
+  cannotRename, defaultMaxAnalysisLength, definitionText, diagnosticsOf, outlineOf, semanticData, signatureMarkdown, signatureNote, tooLongMessage, usesAt,
   type Analysis, type Declaration, type Definition, type Import, type Literal, type Occurrence,
 } from '@basex/core';
 import { moduleProblems, readModule, resolveSite } from './modules.ts';
 import { importedDeclaration, importedProblems } from './imports.ts';
-import { snippetOf } from './snippet.ts';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -63,7 +63,7 @@ let unusedSeverity: DiagnosticSeverity = UNUSED_SEVERITIES.hint;
  * The longest document, in characters, that is analyzed (the setting `basex.maxAnalysisLength`; 0 for no limit): the analysis is made again
  * at every change, and takes about 0.4 s for 975,000 characters. A longer document has no tokens, marks or completion, and one information.
  */
-const DEFAULT_MAX_ANALYSIS = 1_000_000;
+const DEFAULT_MAX_ANALYSIS = defaultMaxAnalysisLength;
 let maxAnalysisLength = DEFAULT_MAX_ANALYSIS;
 const tooLarge = (doc: TextDocument) => maxAnalysisLength > 0 && doc.getText().length > maxAnalysisLength;
 
@@ -130,11 +130,8 @@ function loadModule(uri: string): Module | undefined {
 const rangeOf = (doc: TextDocument, begin: number, end: number) => ({ start: doc.positionAt(begin), end: doc.positionAt(end) });
 
 connection.languages.semanticTokens.on(({ textDocument }) => {
-  const builder = new SemanticTokensBuilder();
   const doc = documents.get(textDocument.uri);
-  if (doc) for (const t of analysisOf(doc).tokens)
-    builder.push(t.line, t.start, t.length, tokenTypes.indexOf(t.type), 0);
-  return builder.build();
+  return { data: doc ? semanticData(analysisOf(doc).tokens) : [] };
 });
 
 const kinds = { variable: CompletionItemKind.Variable, function: CompletionItemKind.Function, keyword: CompletionItemKind.Keyword, class: CompletionItemKind.Class, property: CompletionItemKind.Property };
@@ -147,7 +144,7 @@ const symbolKinds: Record<Declaration['kind'], SymbolKind> = {
 connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return [];
-  return analysisOf(doc).declarations.filter(d => !d.implicit).map(d => ({
+  return outlineOf(analysisOf(doc)).map(d => ({
     name: d.name,
     detail: d.detail,
     kind: symbolKinds[d.kind],
@@ -157,16 +154,6 @@ connection.onDocumentSymbol(({ textDocument }): DocumentSymbol[] => {
 });
 
 const locationOf = (doc: TextDocument, o: Occurrence) => ({ uri: doc.uri, range: rangeOf(doc, o.begin, o.end) });
-
-/** The declaration of the variable, function or type at a position, with what is needed to locate it. */
-function declarationAt(uri: string, position: Position) {
-  const doc = documents.get(uri);
-  if (!doc) return undefined;
-  const { occurrences } = analysisOf(doc);
-  const i = occurrenceAt(occurrences, doc.offsetAt(position));
-  const declaration = i < 0 ? -1 : declarationOf(occurrences, i);
-  return declaration < 0 ? undefined : { doc, occurrences, declaration };
-}
 
 /** The module file that a site of an import designates, if there is such a file: a location hint, or else the namespace. */
 const moduleFile = (doc: TextDocument, imported: Import, site: Literal) => resolveSite(imported, site, doc.uri, analysisOf(doc).baseUri, repository);
@@ -198,8 +185,8 @@ const importedDeclarationOf = (doc: TextDocument, analysis: Analysis) => (use: O
   };
 };
 
-/** Where a function is defined, in the place of the link to the documentation of a built-in function: the line, and for an import also its module. */
-const definitionLine = (doc: TextDocument, d: Definition) => 'begin' in d ? `Definition: line ${doc.positionAt(d.begin).line + 1}` : `Definition: ${d.module}, line ${d.line}`;
+/** The line of an offset, counted from 1, for the note on where a function is defined. */
+const lineOf = (doc: TextDocument) => (offset: number) => doc.positionAt(offset).line + 1;
 
 connection.onHover(({ textDocument, position }) => {
   const doc = documents.get(textDocument.uri);
@@ -207,8 +194,8 @@ connection.onHover(({ textDocument, position }) => {
   const analysis = analysisOf(doc);
   const hover = hoverAt(analysis, doc.offsetAt(position), importedDeclarationOf(doc, analysis));
   if (!hover) return null;
-  const note = hover.documentation ? [`[Documentation](${hover.documentation})`] : hover.definition ? [definitionLine(doc, hover.definition)] : [];
-  return { range: rangeOf(doc, hover.begin, hover.end), contents: { kind: MarkupKind.Markdown, value: ['```xquery', hover.signature, '```', ...note].join('\n') } };
+  const note = signatureNote(lineOf(doc), hover.documentation, hover.definition);
+  return { range: rangeOf(doc, hover.begin, hover.end), contents: { kind: MarkupKind.Markdown, value: signatureMarkdown(hover.signature, note) } };
 });
 
 connection.onCompletion(({ textDocument, position }) => {
@@ -221,10 +208,9 @@ connection.onCompletion(({ textDocument, position }) => {
   const range = rangeOf(doc, found.begin, offset);
   return found.items.map(i => {
     const snippet = snippetOf(i);
-    const note = i.documentation ? [`[Documentation](${i.documentation})`] : i.definition ? [definitionLine(doc, i.definition)] : [];
     return {
       label: i.label, kind: kinds[i.kind], sortText: i.sort,
-      documentation: i.signature ? { kind: MarkupKind.Markdown, value: ['```xquery', i.signature, '```', ...note].join('\n') } : undefined,
+      documentation: i.signature ? { kind: MarkupKind.Markdown, value: signatureMarkdown(i.signature, signatureNote(lineOf(doc), i.documentation, i.definition)) } : undefined,
       insertTextFormat: snippet ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
       textEdit: { range, newText: snippet ?? i.insert },
     };
@@ -238,10 +224,9 @@ connection.onSignatureHelp(({ textDocument, position }) => {
   const analysis = analysisOf(doc);
   const help = signatureHelpAt(doc.getText(), analysis, doc.offsetAt(position), { wrap: wrapSignatures, imported: importedDeclarationOf(doc, analysis) });
   if (!help) return null;
-  const url = help.documentation;
   // the documentation of a built-in function is a link where the client renders Markdown; else it is omitted, as the URL
   // could be neither followed nor copied there, and the hover has the link
-  const note = url ? (markdownSignatures ? `[Documentation](${url})` : undefined) : help.definition ? definitionLine(doc, help.definition) : undefined;
+  const note = help.documentation && !markdownSignatures ? undefined : signatureNote(lineOf(doc), help.documentation, help.definition);
   return {
     signatures: [{
       label: help.label, parameters: help.parameters.map(p => ({ label: p })),
@@ -261,8 +246,8 @@ connection.onDocumentLinks(({ textDocument }) => {
 });
 
 connection.onReferences(({ textDocument, position, context }) => {
-  const at = declarationAt(textDocument.uri, position);
-  return at ? referencesOf(at.occurrences, at.declaration, context.includeDeclaration).map(i => locationOf(at.doc, at.occurrences[i])) : [];
+  const doc = documents.get(textDocument.uri);
+  return doc ? usesAt(analysisOf(doc), doc.offsetAt(position), context.includeDeclaration).map(use => locationOf(doc, use)) : [];
 });
 
 connection.onPrepareRename(({ textDocument, position }) => {
@@ -275,7 +260,7 @@ connection.onRenameRequest(({ textDocument, position, newName }) => {
   const doc = documents.get(textDocument.uri);
   if (!doc) return null;
   const renamed = renameAt(analysisOf(doc), doc.offsetAt(position), newName);
-  if (!renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, 'Only variables, functions and types that this module declares can be renamed.');
+  if (!renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, cannotRename);
   if ('error' in renamed) throw new ResponseError(LSPErrorCodes.RequestFailed, renamed.error);
   return { changes: { [doc.uri]: renamed.edits.map(e => ({ range: rangeOf(doc, e.begin, e.end), newText: newName })) } };
 });
@@ -293,6 +278,8 @@ connection.onFoldingRanges(({ textDocument }) => {
   return doc ? analysisOf(doc).folds.map(f => ({ ...f, kind: f.kind === 'comment' ? FoldingRangeKind.Comment : undefined })) : [];
 });
 
+const severities = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, hint: DiagnosticSeverity.Hint };
+
 function validate(document: TextDocument) {
   const analysis = analysisOf(document);
   if (tooLarge(document)) {   // nothing is analyzed: this is said, as no marks at all would be taken for a text without problems
@@ -300,7 +287,7 @@ function validate(document: TextDocument) {
       uri: document.uri, version: document.version,
       diagnostics: [{
         range: rangeOf(document, 0, Math.min(1, document.getText().length)), severity: DiagnosticSeverity.Information, code: 'size', source: 'xquery',
-        message: `The document has ${document.getText().length} characters, more than the ${maxAnalysisLength} that are analyzed (the setting basex.maxAnalysisLength): no colours, marks or completion.`,
+        message: tooLongMessage(document.getText().length, maxAnalysisLength, 'basex.maxAnalysisLength'),
       }],
     });
     return;
@@ -309,26 +296,12 @@ function validate(document: TextDocument) {
     uri: document.uri,
     version: document.version,
     diagnostics: [
-      ...analysis.errors.map(e => ({
-        range: rangeOf(document, e.begin, e.end),
-        message: e.message,
-        severity: DiagnosticSeverity.Error,
-        code: e.code ?? 'XPST0003',   // static error: syntax error
-        source: 'xquery',
-      })),
-      ...[...analysis.problems, ...importedProblems(analysis, document.uri, loadModule, repository)].map(p => ({
-        range: rangeOf(document, p.begin, p.end),
-        message: p.message,
-        severity: DiagnosticSeverity.Error,
-        code: p.code,   // the static error of XQuery, as BaseX would report it
-        source: 'xquery',
-      })),
-      ...analysis.warnings.map(w => ({
-        range: rangeOf(document, w.begin, w.end),
-        message: w.message,
-        severity: w.unnecessary ? unusedSeverity : w.severity === 'hint' ? DiagnosticSeverity.Hint : DiagnosticSeverity.Warning,
-        tags: w.unnecessary ? [DiagnosticTag.Unnecessary] : undefined,
-        code: w.code,
+      ...diagnosticsOf(analysis, importedProblems(analysis, document.uri, loadModule, repository)).map(d => ({
+        range: rangeOf(document, d.begin, d.end),
+        message: d.message,
+        severity: d.unnecessary ? unusedSeverity : severities[d.severity],
+        tags: d.unnecessary ? [DiagnosticTag.Unnecessary] : undefined,
+        code: d.code,
         source: 'xquery',
       })),
       ...moduleProblems(analysis.imports, document.uri, analysis.baseUri, repository).map(p => ({

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, completionsAt, maskedOf } from '@basex/core';
-import { snippetOf } from '../src/snippet.ts';
+import { analyze, completionsAt, maskedOf, snippetOf } from '../src/index.ts';
 
 /** What an editor inserts for a snippet: placeholders show their default, `$0` is the cursor, a backslash escapes. */
 function expand(snippet: string): string {

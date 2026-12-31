@@ -1,6 +1,6 @@
 import { linter, type Diagnostic } from '@codemirror/lint';
 import type { EditorState } from '@codemirror/state';
-import { importedProblems } from '@basex/core';
+import { diagnosticsOf as diagnosticsIn, importedProblems, tooLongMessage } from '@basex/core';
 import { analysisField, analysisLimit, analysisOf, tooLarge } from './analysis.ts';
 import { modulesField, modulesOf } from './modules.ts';
 
@@ -14,22 +14,13 @@ export function diagnosticsOf(state: EditorState): Diagnostic[] {
   if (tooLarge(state)) {
     return [{
       from: 0, to: Math.min(length, 1), severity: 'info', source: 'size',
-      message: `The document has ${length} characters, more than the ${state.facet(analysisLimit)} that are analyzed: no colours, marks or completion.`,
+      message: tooLongMessage(length, state.facet(analysisLimit)),
     }];
   }
-  const analysis = analysisOf(state), { errors, warnings } = analysis;
-  const problems = [...analysis.problems, ...importedProblems(analysis, modulesOf(state))];
-  const range = (begin: number, end: number) => ({ from: Math.min(begin, length), to: Math.min(Math.max(end, begin + 1), length) });
-  return [
-    ...errors.map((e): Diagnostic => ({
-      ...range(e.begin, e.end),
-      severity: 'error',
-      message: e.message,
-      source: e.code ?? 'XPST0003',   // the static error: a syntax error
-    })),
-    ...problems.map((p): Diagnostic => ({ ...range(p.begin, p.end), severity: 'error', message: p.message, source: p.code })),
-    ...warnings.map((w): Diagnostic => ({ ...range(w.begin, w.end), severity: w.severity, message: w.message, source: w.code })),
-  ];
+  const analysis = analysisOf(state);
+  // `source` is what the tooltip names the diagnostic by: the code
+  return diagnosticsIn(analysis, importedProblems(analysis, modulesOf(state))).map(({ begin, end, severity, message, code }): Diagnostic =>
+    ({ from: Math.min(begin, length), to: Math.min(Math.max(end, begin + 1), length), severity, message, source: code }));
 }
 
 export const lint = [analysisField, modulesField, linter(view => diagnosticsOf(view.state), {
